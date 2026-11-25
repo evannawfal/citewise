@@ -1,0 +1,243 @@
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { getDb, schema as s } from "@/db";
+import type { PlatformId, RunSettings } from "@/db/schema";
+import { id } from "@/lib/ids";
+import { enqueue, enqueueMany } from "@/lib/jobs/queue";
+import { adapterFor, PermanentProviderError, type ProviderResult } from "@/lib/providers";
+import { chatGptQueueEnabled } from "@/lib/providers/dataforseo";
+import { platformConfigured } from "@/lib/platforms";
+import { ANALYZER_VERSION, analyzeAnswer } from "@/lib/analyzer";
+import { CADENCE_DAYS } from "@/lib/plans";
+import { notify } from "@/lib/notify";
+
+export class ConflictError extends Error {}
+
+// Hard caps from section 4.6: one run at a time per project, and a daily cap.
+const MAX_RUNS_PER_DAY = Number(process.env.MAX_RUNS_PER_DAY ?? 6);
+
+export function activePlatforms(project: { platforms: PlatformId[]; isDemo: boolean }): PlatformId[] {
+  if (project.isDemo) return project.platforms;
+  return project.platforms.filter((p) => platformConfigured(p));
+}
+
+export async function createRun(projectId: string, trigger: "manual" | "schedule" | "api" | "onboarding") {
+  const db = await getDb();
+  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
+  if (!project) throw new Error("Project not found");
+
+  const running = await db
+    .select({ id: s.visibilityRuns.id })
+    .from(s.visibilityRuns)
+    .where(and(eq(s.visibilityRuns.projectId, projectId), inArray(s.visibilityRuns.status, ["queued", "running"])));
+  if (running.length) throw new ConflictError("A scan is already running for this project.");
+
+  const since = new Date(Date.now() - 86_400_000);
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(s.visibilityRuns)
+    .where(and(eq(s.visibilityRuns.projectId, projectId), sql`${s.visibilityRuns.createdAt} > ${since}`));
+  if (!project.isDemo && Number(n) >= MAX_RUNS_PER_DAY) throw new ConflictError(`The daily scan cap (${MAX_RUNS_PER_DAY}) has been reached for this project.`);
+
+  const platforms = activePlatforms(project);
+  if (!platforms.length) throw new ConflictError("No connected answer engines. Add an API key for at least one platform in Settings.");
+
+  const live = await db
+    .select({ promptId: s.prompts.id, versionId: s.prompts.currentVersionId })
+    .from(s.prompts)
+    .where(and(eq(s.prompts.projectId, projectId), eq(s.prompts.status, "active")));
+  const promptRows = live.filter((p) => p.versionId);
+  if (!promptRows.length) throw new ConflictError("There are no active prompts to scan.");
+
+  const settings: RunSettings = {
+    repetitions: project.repetitions,
+    models: Object.fromEntries(platforms.map((p) => [p, adapterFor(p, { demo: project.isDemo }).defaultModel()])),
+    analyzerVersion: ANALYZER_VERSION,
+    locale: project.locale,
+  };
+  const runId = id("run");
+  const answerRows: (typeof s.answers.$inferInsert)[] = [];
+  for (const p of promptRows)
+    for (const platform of platforms)
+      for (let rep = 1; rep <= project.repetitions; rep++)
+        answerRows.push({ id: id("ans"), runId, projectId, promptId: p.promptId, promptVersionId: p.versionId!, platform, repetition: rep, status: "queued" });
+
+  await db.transaction(async (tx) => {
+    await tx.insert(s.visibilityRuns).values({
+      id: runId,
+      projectId,
+      trigger,
+      status: "queued",
+      platforms,
+      promptVersionIds: promptRows.map((p) => p.versionId!),
+      settings,
+      expectedTotal: answerRows.length,
+    });
+    for (let i = 0; i < answerRows.length; i += 500) await tx.insert(s.answers).values(answerRows.slice(i, i + 500));
+  });
+  await enqueueMany("collect", answerRows.map((a) => ({ answerId: a.id })));
+  return { runId, expectedTotal: answerRows.length, expectedMinutes: Math.max(1, Math.ceil(answerRows.length / 4 / 2)) };
+}
+
+// A queued vendor task we are waiting on, kept on the answer row so a retried
+// job polls the same task instead of paying for a new one.
+type PendingTask = { taskId: string; submittedAt: number; submitCost: number | null };
+
+// Scans someone is watching pay for the faster vendor queue
+const isUrgent = (trigger: string) => trigger !== "schedule";
+
+// One provider call, or one step of a queued one. Returns "retry" when the
+// caller should try again.
+export async function collectAnswer(answerId: string, attempt: number, maxAttempts: number): Promise<"done" | "retry"> {
+  const db = await getDb();
+  const [a] = await db.select().from(s.answers).where(eq(s.answers.id, answerId));
+  if (!a || (a.status !== "queued" && a.status !== "running")) return "done";
+  const [run] = await db.select().from(s.visibilityRuns).where(eq(s.visibilityRuns.id, a.runId));
+  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, a.projectId));
+  const [pv] = await db.select().from(s.promptVersions).where(eq(s.promptVersions.id, a.promptVersionId));
+  if (run.status === "queued") await db.update(s.visibilityRuns).set({ status: "running", startedAt: new Date() }).where(eq(s.visibilityRuns.id, run.id));
+  await db.update(s.answers).set({ status: "running", attempts: attempt }).where(eq(s.answers.id, a.id));
+
+  const adapter = adapterFor(a.platform, { demo: project.isDemo });
+  const opts = { locale: project.locale, market: project.market, model: run.settings.models[a.platform], urgent: isUrgent(run.trigger) };
+  const pending = (a.raw as { pendingTask?: PendingTask } | null)?.pendingTask;
+  const queued = !!(adapter.submit && adapter.poll && (pending || (a.platform === "chatgpt" && chatGptQueueEnabled())));
+  const started = pending?.submittedAt ?? Date.now();
+  try {
+    let r: ProviderResult;
+    if (!queued) {
+      r = await adapter.collect(pv.text, opts);
+    } else if (!pending) {
+      const t = await adapter.submit!(pv.text, opts);
+      const task: PendingTask = { taskId: t.taskId, submittedAt: Date.now(), submitCost: t.costUsd };
+      await db.update(s.answers).set({ raw: { pendingTask: task }, error: null }).where(eq(s.answers.id, a.id));
+      await enqueue("collect", { answerId: a.id }, { delayMs: adapter.pollDelayMs?.(opts) ?? 30_000 });
+      return "done";
+    } else {
+      const got = await adapter.poll!(pending.taskId);
+      if (!got) {
+        const maxWait = adapter.maxWaitMs?.(opts) ?? 30 * 60_000;
+        if (Date.now() - pending.submittedAt > maxWait) throw new PermanentProviderError(`The vendor did not return an answer within ${Math.round(maxWait / 60_000)} minutes`);
+        await enqueue("collect", { answerId: a.id }, { delayMs: adapter.pollDelayMs?.(opts) ?? 30_000 });
+        return "done";
+      }
+      r = { ...got, costUsd: (got.costUsd ?? 0) + (pending.submitCost ?? 0) || null };
+    }
+    const status = !r.text.trim() || r.citations.length === 0 ? "succeeded_no_citations" : "succeeded";
+    await db
+      .update(s.answers)
+      .set({
+        status,
+        text: r.text,
+        raw: { response: r.raw, _citations: r.citations },
+        searchPerformed: r.searchPerformed,
+        model: r.model,
+        latencyMs: Date.now() - started,
+        inputTokens: r.inputTokens ?? null,
+        outputTokens: r.outputTokens ?? null,
+        costUsd: r.costUsd ?? null,
+        observedAt: new Date(),
+        error: null,
+      })
+      .where(eq(s.answers.id, a.id));
+    try {
+      await analyzeAnswer(a.id);
+    } catch (e) {
+      console.error(`[scan] analysis failed for ${a.id}`, e);
+    }
+  } catch (e) {
+    const permanent = e instanceof PermanentProviderError;
+    if (!permanent && attempt < maxAttempts) {
+      await db.update(s.answers).set({ status: "queued", error: (e as Error).message }).where(eq(s.answers.id, a.id));
+      return "retry";
+    }
+    // Failures are stored as failures, never as "brand absent" (F09)
+    await db
+      .update(s.answers)
+      .set({ status: "failed", error: (e as Error).message.slice(0, 2000), latencyMs: Date.now() - started, observedAt: new Date() })
+      .where(eq(s.answers.id, a.id));
+  }
+  await maybeFinalize(a.runId);
+  return "done";
+}
+
+async function maybeFinalize(runId: string) {
+  const db = await getDb();
+  const [{ open }] = await db
+    .select({ open: sql<number>`count(*)::int` })
+    .from(s.answers)
+    .where(and(eq(s.answers.runId, runId), inArray(s.answers.status, ["queued", "running"])));
+  if (Number(open) === 0) await enqueue("finalize_run", { runId });
+}
+
+export async function finalizeRun(runId: string) {
+  const db = await getDb();
+  const [run] = await db.select().from(s.visibilityRuns).where(eq(s.visibilityRuns.id, runId));
+  if (!run || run.status === "complete" || run.status === "partial" || run.status === "failed") return;
+  const counts = await db
+    .select({ status: s.answers.status, n: sql<number>`count(*)::int`, cost: sql<number>`coalesce(sum(${s.answers.costUsd}),0)` })
+    .from(s.answers)
+    .where(eq(s.answers.runId, runId))
+    .groupBy(s.answers.status);
+  const by = Object.fromEntries(counts.map((c) => [c.status, Number(c.n)]));
+  if ((by.queued ?? 0) + (by.running ?? 0) > 0) return;
+  const failed = by.failed ?? 0;
+  const ok = (by.succeeded ?? 0) + (by.succeeded_no_citations ?? 0);
+  const status = ok === 0 ? "failed" : failed > 0 ? "partial" : "complete";
+  const cost = counts.reduce((t, c) => t + Number(c.cost), 0);
+  const now = new Date();
+  await db.update(s.visibilityRuns).set({ status, finishedAt: now, costUsd: cost }).where(eq(s.visibilityRuns.id, runId));
+
+  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, run.projectId));
+  const days = CADENCE_DAYS[project.cadence];
+  await db
+    .update(s.projects)
+    .set({ lastScanAt: now, nextScanAt: days ? new Date(now.getTime() + days * 86_400_000) : null, setupState: project.setupState === "setup" && ok > 0 ? "active" : project.setupState })
+    .where(eq(s.projects.id, project.id));
+
+  await notify({
+    workspaceId: project.workspaceId,
+    projectId: project.id,
+    category: status === "failed" ? "error" : "completion",
+    eventType: status === "failed" ? "geo.scan.failed" : "geo.scan.completed",
+    title: status === "failed" ? "Scan failed" : status === "partial" ? "Scan finished with failures" : "Scan finished",
+    message:
+      status === "failed"
+        ? `None of the ${run.expectedTotal} answers could be collected. The first error is shown on the runs page.`
+        : `${ok} of ${run.expectedTotal} answers collected${failed ? `, ${failed} failed` : ""}.`,
+    href: `/p/${project.id}/runs`,
+  });
+
+  // The first successful scan starts the first research run (free)
+  if (ok > 0) {
+    const prior = await db.select({ id: s.researchRuns.id }).from(s.researchRuns).where(eq(s.researchRuns.projectId, project.id)).limit(1);
+    if (!prior.length) {
+      const { startResearch } = await import("@/lib/research");
+      await startResearch(project.id, "first_scan");
+    }
+  }
+}
+
+export async function latestRuns(projectId: string, limit = 20) {
+  const db = await getDb();
+  return db.select().from(s.visibilityRuns).where(eq(s.visibilityRuns.projectId, projectId)).orderBy(desc(s.visibilityRuns.createdAt)).limit(limit);
+}
+
+export async function runProgress(runId: string) {
+  const db = await getDb();
+  const rows = await db
+    .select({ status: s.answers.status, platform: s.answers.platform, n: sql<number>`count(*)::int` })
+    .from(s.answers)
+    .where(eq(s.answers.runId, runId))
+    .groupBy(s.answers.status, s.answers.platform);
+  const total = rows.reduce((t, r) => t + Number(r.n), 0);
+  const pending = rows.filter((r) => r.status === "queued" || r.status === "running").reduce((t, r) => t + Number(r.n), 0);
+  const failed = rows.filter((r) => r.status === "failed").reduce((t, r) => t + Number(r.n), 0);
+  const platforms: Record<string, { total: number; failed: number; pending: number }> = {};
+  for (const r of rows) {
+    const p = (platforms[r.platform] ??= { total: 0, failed: 0, pending: 0 });
+    p.total += Number(r.n);
+    if (r.status === "failed") p.failed += Number(r.n);
+    if (r.status === "queued" || r.status === "running") p.pending += Number(r.n);
+  }
+  return { total, pending, failed, done: total - pending, platforms };
+}

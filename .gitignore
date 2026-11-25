@@ -39,3 +39,14 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# citewise local state and scratch files
+/.data
+*.log
+.cj
+.key
+.pc
+.*.html
+.*.json
+.*.txt
+!.env.example

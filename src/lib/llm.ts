@@ -1,0 +1,134 @@
+import OpenAI from "openai";
+import { zodTextFormat } from "openai/helpers/zod";
+import Anthropic from "@anthropic-ai/sdk";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import type { z } from "zod";
+import { tokenCost } from "@/lib/pricing";
+
+// The analysis model used for stance labels, research, drafting and Ask.
+// This is separate from the answer engines being measured. OpenAI is used
+// when OPENAI_API_KEY is set; otherwise Claude when ANTHROPIC_API_KEY is set.
+
+export type LlmProvider = "openai" | "anthropic" | null;
+
+export function llmProvider(): LlmProvider {
+  if (process.env.LLM_PROVIDER === "anthropic" && process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.OPENAI_API_KEY) return "openai";
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  return null;
+}
+
+export const llmAvailable = () => llmProvider() !== null;
+
+export function llmModelName(tier: "fast" | "smart" = "smart") {
+  const p = llmProvider();
+  if (p === "openai") return tier === "fast" ? (process.env.OPENAI_FAST_MODEL ?? "gpt-5.4-mini") : (process.env.OPENAI_SMART_MODEL ?? "gpt-5.5");
+  if (p === "anthropic") return process.env.ANTHROPIC_ANALYSIS_MODEL ?? "claude-opus-5-5";
+  return "none";
+}
+
+let openai: OpenAI | undefined;
+let anthropic: Anthropic | undefined;
+const oa = () => (openai ??= new OpenAI());
+const an = () => (anthropic ??= new Anthropic());
+
+export class LlmUnavailableError extends Error {
+  constructor() {
+    super("No analysis model is configured. Set OPENAI_API_KEY or ANTHROPIC_API_KEY.");
+  }
+}
+
+type Meter = { projectId?: string | null };
+
+// Record tokens and cost for every analysis-model call. Never fails the call.
+async function meter(purpose: string, projectId: string | null | undefined, model: string, u: { input: number; cachedInput: number; output: number }) {
+  try {
+    const { getDb, schema } = await import("@/db");
+    const { id } = await import("@/lib/ids");
+    const db = await getDb();
+    await db.insert(schema.llmUsage).values({
+      id: id("llm"),
+      projectId: projectId ?? null,
+      purpose,
+      model,
+      inputTokens: u.input,
+      cachedInputTokens: u.cachedInput,
+      outputTokens: u.output,
+      costUsd: tokenCost(model, u),
+    });
+  } catch (e) {
+    console.warn("[llm] usage not recorded:", (e as Error).message);
+  }
+}
+
+type JsonOpts<S extends z.ZodType> = Meter & {
+  name: string;
+  system: string;
+  user: string;
+  schema: S;
+  tier?: "fast" | "smart";
+  effort?: "low" | "medium" | "high";
+  maxOutputTokens?: number;
+};
+
+export async function llmJson<S extends z.ZodType>(opts: JsonOpts<S>): Promise<z.infer<S>> {
+  const p = llmProvider();
+  if (!p) throw new LlmUnavailableError();
+  const tier = opts.tier ?? "smart";
+  if (p === "openai") {
+    const res = await oa().responses.parse({
+      model: llmModelName(tier),
+      instructions: opts.system,
+      input: opts.user,
+      reasoning: { effort: opts.effort ?? (tier === "fast" ? "low" : "medium") },
+      max_output_tokens: opts.maxOutputTokens ?? 16000,
+      text: { format: zodTextFormat(opts.schema, opts.name) },
+    });
+    await meter(opts.name, opts.projectId, res.model, { input: res.usage?.input_tokens ?? 0, cachedInput: res.usage?.input_tokens_details?.cached_tokens ?? 0, output: res.usage?.output_tokens ?? 0 });
+    if (res.output_parsed == null) throw new Error(`Model returned no parseable ${opts.name}`);
+    return res.output_parsed as z.infer<S>;
+  }
+  const msg = await an().beta.messages.parse({
+    model: llmModelName(tier),
+    max_tokens: opts.maxOutputTokens ?? 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: opts.system,
+    output_config: { effort: opts.effort ?? (tier === "fast" ? "low" : "medium"), format: betaZodOutputFormat(opts.schema) },
+    messages: [{ role: "user", content: opts.user }],
+  });
+  await meter(opts.name, opts.projectId, msg.model, { input: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0), cachedInput: msg.usage.cache_read_input_tokens ?? 0, output: msg.usage.output_tokens });
+  if (msg.stop_reason === "refusal") throw new Error(`The model declined to produce ${opts.name}`);
+  if (msg.parsed_output == null) throw new Error(`Model returned no parseable ${opts.name}`);
+  return msg.parsed_output as z.infer<S>;
+}
+
+export async function llmText(opts: Meter & { purpose: string; system: string; user: string; tier?: "fast" | "smart"; effort?: "low" | "medium" | "high"; maxOutputTokens?: number }): Promise<string> {
+  const p = llmProvider();
+  if (!p) throw new LlmUnavailableError();
+  const tier = opts.tier ?? "smart";
+  if (p === "openai") {
+    const res = await oa().responses.create({
+      model: llmModelName(tier),
+      instructions: opts.system,
+      input: opts.user,
+      reasoning: { effort: opts.effort ?? "medium" },
+      max_output_tokens: opts.maxOutputTokens ?? 16000,
+    });
+    await meter(opts.purpose, opts.projectId, res.model, { input: res.usage?.input_tokens ?? 0, cachedInput: res.usage?.input_tokens_details?.cached_tokens ?? 0, output: res.usage?.output_tokens ?? 0 });
+    return res.output_text;
+  }
+  const stream = an().beta.messages.stream({
+    model: llmModelName(tier),
+    max_tokens: opts.maxOutputTokens ?? 32000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system: opts.system,
+    output_config: { effort: opts.effort ?? "medium" },
+    messages: [{ role: "user", content: opts.user }],
+  });
+  const msg = await stream.finalMessage();
+  await meter(opts.purpose, opts.projectId, msg.model, { input: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0), cachedInput: msg.usage.cache_read_input_tokens ?? 0, output: msg.usage.output_tokens });
+  if (msg.stop_reason === "refusal") throw new Error("The model declined this request");
+  return msg.content.map((b) => (b.type === "text" ? b.text : "")).join("");
+}

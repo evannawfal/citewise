@@ -1,0 +1,10 @@
+.data
+.next
+node_modules
+*.log
+.cj
+.key
+.pc
+.env*
+!.env.example
+tsconfig.tsbuildinfo

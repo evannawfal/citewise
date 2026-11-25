@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "nextjs",
+  "buildCommand": "npm run migrate && npm run build",
+  "regions": ["iad1"],
+  "schedules": {
+    "worker-tick": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/worker/tick",
+      "requestMethod": "POST"
+    }
+  }
+}

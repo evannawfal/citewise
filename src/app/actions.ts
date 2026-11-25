@@ -1,0 +1,73 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { createSession, destroySession, emailSignInAllowed, findOrCreateUser, requireSession } from "@/lib/auth";
+import { suggestSetup, type SetupSuggestionT } from "@/lib/services/onboarding";
+import { createDemoProject, createProject } from "@/lib/services/projects";
+import { createRun } from "@/lib/scans";
+
+export async function signInWithEmail(_: unknown, fd: FormData) {
+  if (!emailSignInAllowed()) return { error: "Email sign-in is turned off on this server." };
+  const email = String(fd.get("email") ?? "").trim();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email address." };
+  const user = await findOrCreateUser(email, String(fd.get("name") ?? "") || null);
+  await createSession(user.id);
+  redirect("/");
+}
+
+export async function signOut() {
+  await destroySession();
+  redirect("/signin");
+}
+
+export type SuggestState = { error?: string; note?: string | null; siteRead?: boolean; suggestion?: SetupSuggestionT; domain?: string; market?: string; locale?: string } | null;
+
+export async function suggestProjectSetup(_: SuggestState, fd: FormData): Promise<SuggestState> {
+  await requireSession();
+  const domain = String(fd.get("domain") ?? "").trim();
+  const market = String(fd.get("market") ?? "United States");
+  const locale = String(fd.get("locale") ?? "en-US");
+  if (!domain || !/\./.test(domain)) return { error: "Enter your website's domain, for example yourcompany.com." };
+  try {
+    const r = await suggestSetup({ domain, description: String(fd.get("description") ?? ""), market, count: Number(fd.get("count") ?? 50) });
+    return { ...r, domain, market, locale };
+  } catch (e) {
+    return { error: `Setup suggestions failed: ${(e as Error).message}` };
+  }
+}
+
+const CreateInput = z.object({
+  name: z.string().min(1),
+  domain: z.string().min(3),
+  market: z.string(),
+  locale: z.string(),
+  description: z.string().optional(),
+  audience: z.string().optional(),
+  aliases: z.array(z.string()),
+  products: z.array(z.string()),
+  facts: z.array(z.object({ label: z.string(), value: z.string() })),
+  competitors: z.array(z.object({ name: z.string(), domain: z.string().optional() })),
+  prompts: z.array(z.object({ text: z.string(), topic: z.string(), persona: z.enum(["discoverer", "buyer", "evaluator"]), intent: z.enum(["comparison", "alternatives", "use_case", "purchase", "awareness"]) })),
+  scanNow: z.boolean(),
+});
+
+export async function createProjectFromSetup(input: z.infer<typeof CreateInput>) {
+  const sess = await requireSession();
+  const p = CreateInput.parse(input);
+  const pid = await createProject({ workspaceId: sess.workspaceId, ...p, prompts: p.prompts.map((x) => ({ ...x, source: "suggested" as const })) });
+  if (p.scanNow) {
+    try {
+      await createRun(pid, "onboarding");
+    } catch (e) {
+      redirect(`/p/${pid}/runs?notice=${encodeURIComponent((e as Error).message)}`);
+    }
+  }
+  redirect(`/p/${pid}`);
+}
+
+export async function createDemo() {
+  const sess = await requireSession();
+  const pid = await createDemoProject(sess.workspaceId);
+  redirect(`/p/${pid}`);
+}

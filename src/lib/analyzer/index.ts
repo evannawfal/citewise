@@ -1,0 +1,296 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { z } from "zod";
+import { getDb, schema as s } from "@/db";
+import type { Stance } from "@/db/schema";
+import { id, sha256 } from "@/lib/ids";
+import { llmAvailable, llmJson } from "@/lib/llm";
+import { loadProjectContext, type ProjectContext } from "@/lib/data/context";
+import { findMatches, rankCompanies, sentenceAround, type TermMatch } from "./match";
+import { classifySource, domainOf, normalizeUrl, stripTracking } from "./urls";
+
+export const ANALYZER_VERSION = "a1.3";
+
+const NEG = /\b(avoid|not recommended|don'?t recommend|downside|drawbacks?|complain(t|ts|ed)?|worse|lacks?|lacking|clunky|outdated|thin|overpriced|buggy|frustrat\w*|limited)\b/i;
+const POS = /\b(recommend\w*|best|top pick|great|ideal|start with|go with|excellent|solid|popular|worth (a look|considering|trying)|stands out|favou?rite|strong choice|leading)\b/i;
+
+function ruleStance(text: string, m: TermMatch, ranked: boolean): { stance: Stance; reason: string } {
+  const sentence = sentenceAround(text, m.start, m.end).text;
+  if (NEG.test(sentence)) return { stance: "negative", reason: `Negative wording near the name: "${sentence.slice(0, 160)}"` };
+  if (ranked) return { stance: "recommended", reason: "Listed as one of the answer's suggested options" };
+  if (POS.test(sentence)) return { stance: "recommended", reason: `Endorsing wording near the name: "${sentence.slice(0, 160)}"` };
+  return { stance: "neutral", reason: "Named without a recommendation" };
+}
+
+const Enrichment = z.object({
+  ambiguous: z.array(z.object({ index: z.number().int(), isCompanyReference: z.boolean() })),
+  companies: z.array(z.object({ name: z.string(), stance: z.enum(["recommended", "neutral", "negative"]), reason: z.string() })),
+  otherBrands: z.array(z.string()).describe("Other software products or companies the answer names as options, excluding the tracked ones"),
+  claims: z.array(
+    z.object({
+      category: z.enum(["pricing", "features", "availability", "positioning", "other"]),
+      claim: z.string().describe("The statement about the tracked brand, quoted or closely paraphrased"),
+      expected: z.string().nullable().describe("What the brand facts say instead, or null"),
+      explanation: z.string(),
+      conflictsWithFacts: z.boolean(),
+      confidence: z.number().min(0).max(1),
+    }),
+  ),
+});
+
+type CachedLabels = Omit<z.infer<typeof Enrichment>, "ambiguous"> & { factsHash: string; ambiguity: Record<string, boolean> };
+
+async function enrich(ctx: ProjectContext, text: string, prompt: string, named: string[], ambiguous: TermMatch[], projectId: string) {
+  const facts = ctx.brand.facts.map((f) => `- ${f.label}: ${f.value}`).join("\n") || "(none provided)";
+  return llmJson({
+    name: "answer_labels",
+    tier: "fast",
+    effort: "low",
+    system:
+      "You label AI assistant answers for a brand-visibility audit. Be literal: judge only what the answer says. " +
+      "A company is 'recommended' when the answer advises choosing or seriously considering it (including being listed as a suggested option), " +
+      "'negative' when the answer steers the reader away from it or stresses its flaws, otherwise 'neutral'.",
+    user: [
+      `Buyer question: ${prompt}`,
+      `Tracked brand: ${ctx.brand.name} (${ctx.ownedDomain})`,
+      `Brand facts supplied by the brand:\n${facts}`,
+      `Tracked companies named in the answer: ${named.join(", ") || "(none)"}`,
+      ambiguous.length
+        ? `Ambiguous matches to confirm (is each a reference to that company?):\n${ambiguous.map((a, i) => `${i}. "${a.text}" as ${a.name}, in: "${sentenceAround(text, a.start, a.end).text}"`).join("\n")}`
+        : "Ambiguous matches: none",
+      "Tasks: (1) confirm each ambiguous match; (2) give a stance for every tracked company named; (3) list other products named as options; " +
+        `(4) list factual claims about ${ctx.brand.name} (pricing, features, availability, positioning) and whether each conflicts with the brand facts. Only flag a conflict when a fact clearly contradicts it.`,
+      `Answer:\n"""\n${text.slice(0, 24000)}\n"""`,
+    ].join("\n\n"),
+    schema: Enrichment,
+    projectId,
+  });
+}
+
+// Price claims like "$29 per month" near the brand that disagree with the
+// supplied pricing fact. Used when no analysis model is configured.
+function heuristicClaims(ctx: ProjectContext, text: string, brandMatches: TermMatch[]) {
+  const priceFact = ctx.brand.facts.find((f) => /price|pricing|cost|plan/i.test(f.label));
+  if (!priceFact) return [];
+  const factPrices = (priceFact.value.match(/\$\s?\d+(\.\d+)?/g) ?? []).map((p) => p.replace(/\s/g, ""));
+  const out: z.infer<typeof Enrichment>["claims"] = [];
+  for (const m of brandMatches) {
+    const sent = sentenceAround(text, m.start, m.end).text;
+    for (const p of sent.match(/\$\s?\d+(\.\d+)?/g) ?? []) {
+      const price = p.replace(/\s/g, "");
+      if (!factPrices.includes(price)) {
+        out.push({ category: "pricing", claim: sent, expected: priceFact.value, explanation: `The answer quotes ${price}; the brand facts say ${priceFact.value}.`, conflictsWithFacts: true, confidence: 0.6 });
+      }
+    }
+  }
+  return out;
+}
+
+export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext) {
+  const db = await getDb();
+  const [a] = await db.select().from(s.answers).where(eq(s.answers.id, answerId));
+  if (!a || (a.status !== "succeeded" && a.status !== "succeeded_no_citations")) return;
+  const ctx = ctxIn ?? (await loadProjectContext(a.projectId));
+  const [pv] = await db.select().from(s.promptVersions).where(eq(s.promptVersions.id, a.promptVersionId));
+  const text = a.text ?? "";
+
+  let matches = findMatches(text, ctx.matchables, ctx.brand.notConfusedWith);
+  const useModel = llmAvailable() && !ctx.project.isDemo && text.length > 0;
+  const ambiguous = matches.filter((m) => m.ambiguous);
+  let enrichment: z.infer<typeof Enrichment> | null = null;
+  let modelFailed = false;
+  // Labels from the previous analysis: reviewer corrections always carry
+  // over, and model labels survive a failed model call instead of being
+  // downgraded to rule labels.
+  const priorMentions = await db.select().from(s.mentions).where(eq(s.mentions.answerId, a.id));
+  const priorFor = (key: string) => priorMentions.find((p) => p.companyKey === key);
+  if (useModel) {
+    try {
+      const named = [...new Set(matches.filter((m) => !m.ambiguous).map((m) => m.name))];
+      const ambKeys = ambiguous.map((m) => `${m.name}|${sentenceAround(text, m.start, m.end).text}`);
+      const factsHash = sha256(JSON.stringify(ctx.brand.facts));
+      const [hit] = await db.select().from(s.analysisCache).where(eq(s.analysisCache.answerId, a.id));
+      const cached = hit?.result as CachedLabels | undefined;
+      const covers =
+        cached &&
+        cached.factsHash === factsHash &&
+        named.every((n) => cached.companies.some((c) => c.name.toLowerCase() === n.toLowerCase())) &&
+        ambKeys.every((k) => k in cached.ambiguity);
+      if (covers) {
+        // Labels from an earlier run still apply: no model call
+        enrichment = { ...cached, ambiguous: ambKeys.map((k, index) => ({ index, isCompanyReference: cached.ambiguity[k] })) };
+      } else {
+        enrichment = await enrich(ctx, text, pv?.text ?? "", named, ambiguous, a.projectId);
+        const ambiguity = { ...(cached?.factsHash === factsHash ? cached.ambiguity : {}) };
+        enrichment.ambiguous.forEach((x) => ambKeys[x.index] && (ambiguity[ambKeys[x.index]] = x.isCompanyReference));
+        // Keep stances for companies labelled earlier that this call did not cover
+        const prior = cached?.factsHash === factsHash ? cached.companies.filter((c) => !enrichment!.companies.some((e) => e.name.toLowerCase() === c.name.toLowerCase())) : [];
+        const result: CachedLabels = { factsHash, companies: [...enrichment.companies, ...prior], otherBrands: enrichment.otherBrands, claims: enrichment.claims, ambiguity };
+        await db.insert(s.analysisCache).values({ answerId: a.id, result }).onConflictDoUpdate({ target: s.analysisCache.answerId, set: { result, createdAt: new Date() } });
+      }
+    } catch (e) {
+      modelFailed = true;
+      console.warn(`[analyzer] model enrichment failed for ${answerId}:`, (e as Error).message);
+    }
+  }
+  // Ambiguous matches count only when the model confirms them (now, or in
+  // the previous analysis if this call failed)
+  matches = matches.filter((m) => {
+    if (!m.ambiguous) return true;
+    if (!enrichment && modelFailed) return priorFor(m.key)?.method === "model";
+    const i = ambiguous.indexOf(m);
+    return enrichment?.ambiguous.find((x) => x.index === i)?.isCompanyReference === true;
+  });
+
+  const ranks = rankCompanies(text, matches);
+  const firstByKey = new Map<string, TermMatch>();
+  for (const m of matches.sort((x, y) => x.start - y.start)) if (!firstByKey.has(m.key)) firstByKey.set(m.key, m);
+
+  const mentionRows: (typeof s.mentions.$inferInsert)[] = [];
+  let order = 0;
+  for (const [key, m] of firstByKey) {
+    order++;
+    const listRank = ranks.get(key) ?? null;
+    const rule = ruleStance(text, m, listRank != null);
+    const prev = priorFor(key);
+    const fresh = enrichment?.companies.find((c) => c.name.toLowerCase() === m.name.toLowerCase());
+    const model = fresh ?? (modelFailed && prev?.method === "model" ? { stance: prev.stance, reason: prev.stanceReason ?? "" } : undefined);
+    mentionRows.push({
+      reviewerStance: prev?.reviewerStance ?? null,
+      reviewedAt: prev?.reviewedAt ?? null,
+      id: id("men"),
+      answerId: a.id,
+      projectId: a.projectId,
+      companyKey: key,
+      companyName: m.name,
+      isBrand: m.isBrand,
+      matchedText: m.text,
+      charStart: m.start,
+      charEnd: m.end,
+      order,
+      listRank,
+      stance: model?.stance ?? rule.stance,
+      stanceReason: model?.reason ?? rule.reason,
+      method: model ? "model" : "rule",
+      analyzerVersion: ANALYZER_VERSION,
+    });
+  }
+
+  // Citations come only from the provider's structured citation data (F20)
+  const rawCitations = extractStoredCitations(a.raw, a.platform);
+  const seen = new Set<string>();
+  const citationRows: (typeof s.citations.$inferInsert)[] = [];
+  rawCitations.forEach((c) => {
+    const normalized = normalizeUrl(c.url);
+    if (seen.has(normalized)) return;
+    seen.add(normalized);
+    const cls = classifySource(c.url, { ownedDomain: ctx.ownedDomain, competitorDomains: ctx.competitorDomains });
+    citationRows.push({
+      id: id("cit"),
+      answerId: a.id,
+      projectId: a.projectId,
+      url: stripTracking(c.url),
+      normalizedUrl: normalized,
+      domain: domainOf(c.url),
+      title: c.title ?? null,
+      position: citationRows.length + 1,
+      charStart: c.start ?? null,
+      charEnd: c.end ?? null,
+      sourceType: cls.type,
+      competitorId: cls.competitorId,
+      analyzerVersion: ANALYZER_VERSION,
+    });
+  });
+
+  const brandMatches = matches.filter((m) => m.isBrand);
+  // A failed model call leaves the existing flags alone. Claims a reviewer
+  // already confirmed or dismissed are not raised again.
+  const keepFlags = modelFailed;
+  const reviewed = keepFlags
+    ? []
+    : await db.select({ claim: s.accuracyFlags.claim }).from(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), sql`${s.accuracyFlags.status} <> 'open'`));
+  const reviewedSet = new Set(reviewed.map((r) => r.claim.trim().toLowerCase()));
+  const claims = keepFlags
+    ? []
+    : (enrichment ? enrichment.claims.filter((c) => c.conflictsWithFacts) : brandMatches.length ? heuristicClaims(ctx, text, brandMatches) : []).filter(
+        (c) => !reviewedSet.has(c.claim.trim().toLowerCase()),
+      );
+
+  await db.transaction(async (tx) => {
+    await tx.delete(s.mentions).where(eq(s.mentions.answerId, a.id));
+    await tx.delete(s.citations).where(eq(s.citations.answerId, a.id));
+    if (!keepFlags) await tx.delete(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), eq(s.accuracyFlags.status, "open")));
+    if (mentionRows.length) await tx.insert(s.mentions).values(mentionRows);
+    if (citationRows.length) await tx.insert(s.citations).values(citationRows);
+    if (claims.length && brandMatches.length) {
+      await tx.insert(s.accuracyFlags).values(
+        claims.map((c) => ({
+          id: id("acc"),
+          projectId: a.projectId,
+          answerId: a.id,
+          category: c.category,
+          claim: c.claim,
+          expected: c.expected,
+          explanation: c.explanation,
+          confidence: c.confidence,
+          analyzerVersion: ANALYZER_VERSION,
+        })),
+      );
+    }
+    await tx.update(s.answers).set({ analyzedVersion: ANALYZER_VERSION }).where(eq(s.answers.id, a.id));
+  });
+
+  // Untracked companies become suggested competitors (F03)
+  // Counted on the first analysis only, so re-analysis does not inflate counts
+  const others = enrichment?.otherBrands ?? ruleOtherBrands(text, matches);
+  await suggestCompetitors(ctx, others, !a.analyzedVersion);
+}
+
+// Bold names and list-item leads that are not tracked companies.
+function ruleOtherBrands(text: string, matches: TermMatch[]): string[] {
+  const out = new Set<string>();
+  const known = new Set(matches.map((m) => m.text.toLowerCase()));
+  for (const m of text.matchAll(/\*\*([A-Z][\w&.' -]{1,40}?)\*\*/g)) {
+    const name = m[1].trim().replace(/[:.]$/, "");
+    if (!known.has(name.toLowerCase()) && name.split(" ").length <= 3) out.add(name);
+  }
+  return [...out];
+}
+
+async function suggestCompetitors(ctx: ProjectContext, names: string[], count: boolean) {
+  if (!names.length) return;
+  const db = await getDb();
+  const brandTerms = new Set(ctx.matchables.flatMap((m) => m.terms.map((t) => t.toLowerCase())));
+  for (const raw of names.slice(0, 12)) {
+    const name = raw.trim();
+    if (!name || name.length > 60 || brandTerms.has(name.toLowerCase())) continue;
+    const existing = ctx.competitors.find((c) => c.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      if (count && existing.status !== "tracked") await db.update(s.competitors).set({ seenCount: sql`${s.competitors.seenCount} + 1` }).where(eq(s.competitors.id, existing.id));
+      continue;
+    }
+    const insert = db.insert(s.competitors).values({ id: id("cmp"), projectId: ctx.project.id, name, status: "suggested", seenCount: 1, source: "answers" });
+    if (count) await insert.onConflictDoUpdate({ target: [s.competitors.projectId, s.competitors.name], set: { seenCount: sql`${s.competitors.seenCount} + 1` } });
+    else await insert.onConflictDoNothing();
+  }
+}
+
+export type StoredCitation = { url: string; title?: string | null; start?: number | null; end?: number | null };
+
+// Citations are saved inside the raw response record under _citations so the
+// analyzer can be re-run on stored data at no API cost.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function extractStoredCitations(raw: unknown, _platform: string): StoredCitation[] {
+  const r = raw as { _citations?: StoredCitation[] } | null;
+  return r?._citations ?? [];
+}
+
+export async function reanalyzeProject(projectId: string) {
+  const db = await getDb();
+  const ctx = await loadProjectContext(projectId);
+  const rows = await db
+    .select({ id: s.answers.id })
+    .from(s.answers)
+    .where(and(eq(s.answers.projectId, projectId), inArray(s.answers.status, ["succeeded", "succeeded_no_citations"])));
+  for (const r of rows) await analyzeAnswer(r.id, ctx);
+  return rows.length;
+}

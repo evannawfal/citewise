@@ -1,0 +1,88 @@
+import { and, eq, lt, sql } from "drizzle-orm";
+import { getDb, schema as s } from "@/db";
+import { id } from "@/lib/ids";
+import { kickWorker } from "./kick";
+
+export type QueueName = "collect" | "finalize_run" | "research" | "execute_action" | "article" | "deliver_notification" | "verify_action";
+
+export async function enqueue(queue: QueueName, payload: Record<string, unknown>, opts: { delayMs?: number; maxAttempts?: number } = {}) {
+  const db = await getDb();
+  const jobId = id("job");
+  await db.insert(s.jobs).values({
+    id: jobId,
+    queue,
+    payload,
+    maxAttempts: opts.maxAttempts ?? 4,
+    runAfter: new Date(Date.now() + (opts.delayMs ?? 0)),
+  });
+  kickWorker();
+  return jobId;
+}
+
+export async function enqueueMany(queue: QueueName, payloads: Record<string, unknown>[]) {
+  if (!payloads.length) return;
+  const db = await getDb();
+  const now = new Date();
+  for (let i = 0; i < payloads.length; i += 500) {
+    await db.insert(s.jobs).values(payloads.slice(i, i + 500).map((payload) => ({ id: id("job"), queue, payload, runAfter: now })));
+  }
+  kickWorker();
+}
+
+export type Job = typeof s.jobs.$inferSelect;
+
+// Claim up to n due jobs. FOR UPDATE SKIP LOCKED lets several workers share
+// the table safely on a real Postgres server.
+export async function claim(queue: QueueName, n: number): Promise<Job[]> {
+  if (n <= 0) return [];
+  const db = await getDb();
+  const res = await db.execute(sql`
+    update jobs set status = 'running', locked_at = now(), attempts = attempts + 1
+    where id in (
+      select id from jobs
+      where status = 'queued' and queue = ${queue} and run_after <= now()
+      order by run_after, created_at
+      limit ${n}
+      for update skip locked
+    )
+    returning id`);
+  const ids = ((res as unknown as { rows: { id: string }[] }).rows ?? (res as unknown as { id: string }[])).map((r) => r.id);
+  if (!ids.length) return [];
+  return db.select().from(s.jobs).where(sql`${s.jobs.id} in ${ids}`);
+}
+
+export async function complete(jobId: string) {
+  const db = await getDb();
+  await db.update(s.jobs).set({ status: "done", lockedAt: null }).where(eq(s.jobs.id, jobId));
+}
+
+// Retry with growing delays (2 s, 8 s, 30 s), then fail for good (section 4.1).
+const BACKOFF = [2_000, 8_000, 30_000, 60_000];
+
+export async function fail(job: Job, err: unknown, permanent = false): Promise<"retry" | "failed"> {
+  const db = await getDb();
+  const message = err instanceof Error ? err.message : String(err);
+  if (!permanent && job.attempts < job.maxAttempts) {
+    await db
+      .update(s.jobs)
+      .set({ status: "queued", lockedAt: null, error: message, runAfter: new Date(Date.now() + BACKOFF[Math.min(job.attempts - 1, BACKOFF.length - 1)]) })
+      .where(eq(s.jobs.id, job.id));
+    return "retry";
+  }
+  await db.update(s.jobs).set({ status: "failed", lockedAt: null, error: message }).where(eq(s.jobs.id, job.id));
+  return "failed";
+}
+
+// Jobs left running by a crashed process go back on the queue.
+export async function recoverStale() {
+  const db = await getDb();
+  await db
+    .update(s.jobs)
+    .set({ status: "queued", lockedAt: null })
+    .where(and(eq(s.jobs.status, "running"), lt(s.jobs.lockedAt, new Date(Date.now() - 10 * 60_000))));
+}
+
+export async function resetAllRunning() {
+  const db = await getDb();
+  await db.update(s.jobs).set({ status: "queued", lockedAt: null }).where(eq(s.jobs.status, "running"));
+}

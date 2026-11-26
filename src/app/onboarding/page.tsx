@@ -6,6 +6,7 @@ import { createDemo } from "../actions";
 import { SubmitButton } from "@/components/client";
 import { Flow } from "./flow";
 import Link from "next/link";
+import { appUrl } from "@/lib/notify";
 
 export const metadata = { title: "Set up a project" };
 
@@ -25,6 +26,23 @@ export default async function Onboarding() {
       </header>
       <div className="max-w-[960px] mx-auto px-6 py-10">
         <Flow engines={engines} modelAvailable={llmAvailable()} />
+        <section className="mt-10 pt-6 border-t border-line grid md:grid-cols-2 gap-6">
+          <div>
+            <p className="text-[14px] font-medium">Let your agent set it up</p>
+            <p className="text-[13px] text-ink-2 mt-1">Claude Code, Cursor or any agent with your site in front of it can propose the setup. It gets a link and a code to show you; you approve here.</p>
+            <pre className="mt-2 font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[8px] overflow-x-auto">{`POST ${appUrl("/api/v1/agent-connect")}
+{"site": "yourcompany.com", "competitors": [...], "prompts": [...]}`}</pre>
+          </div>
+          <div>
+            <p className="text-[14px] font-medium">Bring your team</p>
+            <p className="text-[13px] text-ink-2 mt-1">Everyone in a workspace shares projects, the plan and credits. Invite people from Team once the project exists, or skip this; every step here is optional.</p>
+            {projects[0] && (
+              <Link href={`/p/${projects[0].id}/team`} className="mt-2 inline-block text-[13px] underline underline-offset-2">
+                Invite teammates
+              </Link>
+            )}
+          </div>
+        </section>
         {!projects.some((p) => p.isDemo) && (
           <form action={createDemo} className="mt-10 pt-6 border-t border-line flex flex-wrap items-center justify-between gap-4">
             <div>

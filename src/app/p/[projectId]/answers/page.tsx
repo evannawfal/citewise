@@ -54,7 +54,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
       />
       {activeLabels.length > 0 && (
         <p className="-mt-3 mb-4 text-[12px] text-ink-2">
-          {activeLabels.join(" · ")} ·{" "}
+          {activeLabels.join(", ")}.{" "}
           <Link href={base} className="underline underline-offset-2 text-ink-3 hover:text-ink">
             Clear
           </Link>
@@ -97,7 +97,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
                       </Link>
                       <span className="text-[12px] text-ink-3">
                         {r.topic}
-                        {!r.scored && " · not scored"}
+                        {!r.scored && ", not scored"}
                       </span>
                     </td>
                     <td className="text-[13px] whitespace-nowrap">{platformInfo(r.platform).short}</td>
@@ -107,7 +107,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
                       ) : r.brand ? (
                         <Status tone={STANCE_TONE[r.brand.stance as keyof typeof STANCE_TONE] ?? "gray"}>
                           {r.brand.stance === "recommended" ? "Recommended" : r.brand.stance === "negative" ? "Negative" : "Named"}
-                          {r.brand.listRank ? ` · #${r.brand.listRank}` : ""}
+                          {r.brand.listRank ? `, #${r.brand.listRank}` : ""}
                         </Status>
                       ) : (
                         <span className="text-[12px] text-ink-3">Not named</span>
@@ -122,7 +122,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
                       ) : (
                         <>
                           {r.citations}
-                          {r.ownCited && <span className="text-accent-ink text-[12px]"> · yours</span>}
+                          {r.ownCited && <span className="text-accent-ink text-[12px]">, yours</span>}
                         </>
                       )}
                     </td>

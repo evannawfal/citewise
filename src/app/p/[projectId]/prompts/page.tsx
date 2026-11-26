@@ -1,15 +1,15 @@
 import Link from "next/link";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { promptAnalytics } from "@/lib/metrics";
 import { promptCap } from "@/lib/services/prompts";
-import { llmAvailable } from "@/lib/llm";
 import { Empty, PageHeader, Panel, Rate, Status, Tag, fmtAgo, inputClass, selectClass, textareaClass } from "@/components/ui";
-import { SubmitButton } from "@/components/client";
+import { AutoRefresh, SubmitButton } from "@/components/client";
 import { FilterBar } from "@/components/filters";
 import { Flash } from "@/components/flash";
 import * as A from "../actions";
+import * as A2 from "../actions2";
 
 export const metadata = { title: "Prompts" };
 
@@ -20,11 +20,13 @@ export default async function Prompts({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   await requireProject(projectId);
   const db = await getDb();
-  const [rows, cap, suggestions] = await Promise.all([
+  const [rows, cap, suggestions, [run]] = await Promise.all([
     promptAnalytics(projectId, { rangeDays: 30 }),
     promptCap(projectId),
     db.select().from(s.promptSuggestions).where(and(eq(s.promptSuggestions.projectId, projectId), eq(s.promptSuggestions.status, "pending"))),
+    db.select().from(s.promptSuggestionRuns).where(eq(s.promptSuggestionRuns.projectId, projectId)).orderBy(desc(s.promptSuggestionRuns.createdAt)).limit(1),
   ]);
+  const researching = run && (run.status === "queued" || run.status === "running");
   const topics = [...new Set(rows.map((r) => r.topic))].sort();
   const filtered = rows
     .filter((r) => !sp.topic || r.topic === sp.topic)
@@ -53,8 +55,8 @@ export default async function Prompts({ params, searchParams }: { params: Promis
         ]}
       />
 
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
-        <Panel title="Tracked prompts" meta={`${filtered.length} shown · last 30 days`} pad={false}>
+      <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+        <Panel title="Tracked prompts" meta={`${filtered.length} shown, last 30 days`} pad={false}>
           {filtered.length ? (
             <div className="overflow-x-auto">
               <table className="data-table">
@@ -102,7 +104,7 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                         <Link href={`/p/${projectId}/answers?prompt=${p.id}`} className="hover:underline underline-offset-4">
                           {p.executions}
                         </Link>
-                        {p.failed ? <span className="text-neg text-[12px]"> · {p.failed} failed</span> : null}
+                        {p.failed ? <span className="text-neg text-[12px]">, {p.failed} failed</span> : null}
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="flex gap-1 justify-end">
@@ -165,21 +167,29 @@ export default async function Prompts({ params, searchParams }: { params: Promis
             title="Suggested questions"
             meta={suggestions.length ? `${suggestions.length} to review` : undefined}
             actions={
-              <form action={A.suggestPromptsAction.bind(null, projectId)}>
-                <SubmitButton size="sm" disabled={!llmAvailable()} title={llmAvailable() ? "Suggest questions for topics you do not cover yet" : "Needs an analysis model"} pendingText="Thinking">
-                  Suggest more
+              <form action={A2.suggestPrompts.bind(null, projectId)}>
+                <input type="hidden" name="count" value="10" />
+                <SubmitButton size="sm" disabled={!!researching} title="From Search Console questions, People Also Ask, threads asking for recommendations, and your site" pendingText="Starting">
+                  {researching ? "Researching" : "Research more"}
                 </SubmitButton>
               </form>
             }
             pad={false}
           >
+            <AutoRefresh active={!!researching} />
+            {run && !researching && run.finishedAt && (
+              <p className="px-4 py-2 border-b border-line text-[12px] text-ink-3">
+                Last research added {run.added} suggestion{run.added === 1 ? "" : "s"}
+                {Object.keys(run.sources).length ? ` (${Object.entries(run.sources).map(([k, v]) => `${v} from ${k.replace(/_/g, " ")}`).join(", ")})` : ""}.{run.reason ? ` ${run.reason}` : ""}
+              </p>
+            )}
             {suggestions.length ? (
               <ul className="divide-y divide-line">
                 {suggestions.map((sg) => (
                   <li key={sg.id} className="px-4 py-3">
                     <p className="text-[13px]">{sg.text}</p>
                     <p className="text-[12px] text-ink-3 mt-0.5">
-                      {sg.topic} · {sg.reason}
+                      {sg.topic}. {sg.reason}
                     </p>
                     <div className="mt-2 flex gap-2">
                       <form action={A.acceptSuggestionAction.bind(null, projectId, sg.id)}>

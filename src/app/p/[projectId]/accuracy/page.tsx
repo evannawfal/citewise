@@ -57,13 +57,13 @@ export default async function Accuracy({ params, searchParams }: { params: Promi
                   <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
                     <Tag>{f.category}</Tag>
                     <span>
-                      {platformInfo(platform).short} · {fmtDate(observedAt)} · &ldquo;{prompt}&rdquo;
+                      {platformInfo(platform).short}, {fmtDate(observedAt)}: &quot;{prompt}&quot;
                     </span>
                   </div>
-                  <p className="text-[13px] mt-1.5">&ldquo;{f.claim}&rdquo;</p>
+                  <p className="text-[13px] mt-1.5">&quot;{f.claim}&quot;</p>
                   {f.expected && <p className="text-[13px] text-ink-2 mt-1">Your facts: {f.expected}</p>}
                   <p className="text-[12px] text-ink-3 mt-1">
-                    {f.explanation} · confidence {(f.confidence * 100).toFixed(0)}% ·{" "}
+                    {f.explanation} Confidence {(f.confidence * 100).toFixed(0)}%.{" "}
                     <Link href={`/p/${projectId}/answers/${f.answerId}`} className="underline underline-offset-2 hover:text-ink">
                       Open the answer
                     </Link>

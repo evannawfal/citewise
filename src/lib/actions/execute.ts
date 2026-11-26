@@ -67,9 +67,11 @@ export async function executeAction(actionId: string, opts: { mode: "agent" | "o
   if (a.kind === "new_page") {
     const existing = await db.select().from(s.content).where(and(eq(s.content.actionId, a.id), inArray(s.content.state, ["writing", "draft", "published"])));
     if (existing.length) throw new ActionError("A draft already exists for this action.", "already_drafted");
+    if (a.claimKind === "agent" && a.claimExpiresAt && a.claimExpiresAt > new Date()) throw new ActionError("An agent is writing this page right now.", "invalid_state");
     await credits.ensure(ctx.project.workspaceId, opts.mode === "agent" ? CREDIT_COSTS.article_agent : CREDIT_COSTS.article_quick);
     const cid = id("cnt");
     await db.insert(s.content).values({ id: cid, projectId: a.projectId, actionId: a.id, title: a.title, slug: slugify(a.title), state: "writing" });
+    await db.update(s.actions).set({ claimKind: "pipeline", claimedBy: "citewise", claimExpiresAt: new Date(Date.now() + 30 * 60_000), creationFailure: null }).where(eq(s.actions.id, a.id));
     await enqueue("article", { contentId: cid, mode: opts.mode }, { maxAttempts: 2 });
     await setStatus(a.id, "in_progress", { owner: a.owner ?? "Citewise" });
     await logEvent(a.id, "execution_started", opts.actor, opts.auto ? "Drafted automatically after the first research run" : `Drafting (${opts.mode === "agent" ? "researched" : "quick draft"})`);

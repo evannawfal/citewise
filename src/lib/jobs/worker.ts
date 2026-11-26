@@ -15,6 +15,14 @@ const LIMITS: Record<QueueName, number> = {
   article: 2,
   deliver_notification: 4,
   verify_action: 2,
+  chat: 3,
+  flush_outbox: 1,
+  outreach: 3,
+  social: 2,
+  workflow: 2,
+  suggest_prompts: 1,
+  delivery: 2,
+  maintenance: 1,
 };
 
 const QUEUES = Object.keys(LIMITS) as QueueName[];
@@ -47,6 +55,41 @@ export async function handle(job: Job) {
       const ex = await import("@/lib/actions/execute");
       return ex.verifyAction(p.actionId);
     }
+    case "chat": {
+      const { runThread } = await import("@/lib/chat/agent");
+      return runThread(p.threadId);
+    }
+    case "flush_outbox": {
+      const { flushOutbox } = await import("@/lib/notify");
+      return flushOutbox();
+    }
+    case "outreach": {
+      const o = await import("@/lib/outreach/campaigns");
+      if (p.op === "draft") return o.draftMessage(p.messageId);
+      if (p.op === "send") return o.sendOne(p.messageId);
+      if (p.op === "sync") return o.syncInbox(p.inboxId);
+      return;
+    }
+    case "social": {
+      const { runMonitor } = await import("@/lib/social");
+      await runMonitor(p.monitorId);
+      return;
+    }
+    case "workflow": {
+      const { advance } = await import("@/lib/workflows");
+      return advance(p.runId);
+    }
+    case "suggest_prompts": {
+      const { runSuggestions } = await import("@/lib/services/suggestions");
+      await runSuggestions(p.runId);
+      return;
+    }
+    case "delivery": {
+      const d = await import("@/lib/content/delivery");
+      return d.runDelivery(p.deliveryId);
+    }
+    case "maintenance":
+      return periodic();
     case "deliver_notification": {
       const { deliver } = await import("@/lib/notify");
       return deliver(p.notificationId, p.webhookId);
@@ -84,6 +127,24 @@ const emptyActive = (): Record<QueueName, number> => Object.fromEntries(QUEUES.m
 
 // Start scheduled scans that are due. nextScanAt comes from each project's
 // own last scan, so start times are naturally staggered.
+// Housekeeping that runs with the scheduler: credit cycles, follow-ups,
+// inbox sync, social monitors, workflows, deliveries, Search Console.
+export async function periodic() {
+  const tasks: [string, () => Promise<unknown>][] = [
+    ["credits", async () => (await import("@/lib/credits")).resetDueAllowances()],
+    ["outbox", async () => (await import("@/lib/notify")).flushOutbox()],
+    ["workflows", async () => (await import("@/lib/workflows")).startDueWorkflows()],
+    ["social", async () => (await import("@/lib/social")).runDueMonitors()],
+    ["inboxes", async () => (await import("@/lib/outreach/campaigns")).syncAllInboxes()],
+    ["deliveries", async () => (await import("@/lib/content/delivery")).pollDeliveries()],
+    ["autopublish", async () => (await import("@/lib/content/delivery")).runAutoPublish()],
+    ["claims", async () => (await import("@/lib/content/opportunities")).expireClaims()],
+    ["gsc", async () => (await import("@/lib/gsc")).syncDueSearchConsole()],
+    ["agent_connect", async () => (await import("@/lib/agent-connect")).purgeExpired()],
+  ];
+  for (const [name, fn] of tasks) await fn().catch((e) => console.warn(`[periodic] ${name}:`, (e as Error).message));
+}
+
 export async function schedule() {
   const db = await getDb();
   const due = await db
@@ -133,6 +194,7 @@ export async function startWorker(opts: { label: string }) {
     }
   }, 750);
   setInterval(() => schedule().catch((e) => console.error("[scheduler]", e)), 60_000);
+  setInterval(() => periodic().catch((e) => console.error("[periodic]", e)), 5 * 60_000);
   setInterval(() => recoverStale().catch(() => {}), 5 * 60_000);
 }
 

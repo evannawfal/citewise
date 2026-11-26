@@ -36,7 +36,7 @@ export async function ensureWorkspace(userId: string, name: string) {
     }
   }
   const wid = id("ws");
-  await db.insert(s.workspaces).values({ id: wid, name, plan: DEFAULT_PLAN, trialEndsAt: new Date(Date.now() + 14 * 86_400_000) });
+  await db.insert(s.workspaces).values({ id: wid, name, plan: DEFAULT_PLAN, trialEndsAt: new Date(Date.now() + 14 * 86_400_000), creditsResetAt: nextMonth() });
   await db.insert(s.memberships).values({ workspaceId: wid, userId, role: "owner" });
   await credits.grant(wid, DEFAULT_PLAN.monthlyCredits, "Monthly plan credits");
   return wid;
@@ -102,11 +102,16 @@ export async function workspaceProjects(workspaceId: string) {
 }
 
 // API keys: sk_ followed by 64 hex characters; only a hash is stored.
-export async function issueApiKey(workspaceId: string, userId: string, name: string) {
+export async function issueApiKey(workspaceId: string, userId: string, name: string, kind: "key" | "oauth" | "agent_connect" = "key", expiresAt: Date | null = null) {
+  return (await issueApiKeyWithId(workspaceId, userId, name, kind, expiresAt)).secret;
+}
+
+export async function issueApiKeyWithId(workspaceId: string, userId: string, name: string, kind: "key" | "oauth" | "agent_connect" = "key", expiresAt: Date | null = null) {
   const db = await getDb();
   const secret = `sk_${randomHex(32)}`;
-  await db.insert(s.apiKeys).values({ id: id("key"), workspaceId, userId, name, prefix: secret.slice(0, 10), hash: sha256(secret) });
-  return secret;
+  const keyId = id("key");
+  await db.insert(s.apiKeys).values({ id: keyId, workspaceId, userId, name, prefix: secret.slice(0, 10), hash: sha256(secret), kind, expiresAt });
+  return { secret, keyId };
 }
 
 export async function authenticateApiKey(header: string | null) {
@@ -119,6 +124,13 @@ export async function authenticateApiKey(header: string | null) {
     .innerJoin(s.memberships, and(eq(s.memberships.userId, s.apiKeys.userId), eq(s.memberships.workspaceId, s.apiKeys.workspaceId)))
     .where(and(eq(s.apiKeys.hash, sha256(m[1])), isNull(s.apiKeys.revokedAt)));
   if (!row) return null;
+  if (row.key.expiresAt && row.key.expiresAt < new Date()) return null;
   await db.update(s.apiKeys).set({ lastUsedAt: new Date() }).where(eq(s.apiKeys.id, row.key.id));
   return { workspaceId: row.key.workspaceId, userId: row.key.userId, keyId: row.key.id, role: row.role };
+}
+
+export function nextMonth(from = new Date()) {
+  const d = new Date(from);
+  d.setUTCMonth(d.getUTCMonth() + 1);
+  return d;
 }

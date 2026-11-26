@@ -154,6 +154,8 @@ export async function createDemoProject(workspaceId: string) {
     .update(s.projects)
     .set({ setupState: "active", lastScanAt: last, nextScanAt: new Date(last.getTime() + (CADENCE_DAYS.weekly ?? 7) * 86_400_000) })
     .where(eq(s.projects.id, pid));
+  const { seedDemoExtras } = await import("@/lib/demo/extras");
+  await seedDemoExtras(pid, workspaceId);
   const { startResearch } = await import("@/lib/research");
   await startResearch(pid, "first_scan");
   return pid;

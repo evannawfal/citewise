@@ -50,7 +50,7 @@ export function Rate({ f, digits = 0, href, strong }: { f: F; digits?: number; h
 }
 
 export function Delta({ value, unit = "pts", invert = false, compare = "vs prior period" }: { value: number | null; unit?: string; invert?: boolean; compare?: string }) {
-  if (value == null) return <span className="text-[12px] text-ink-3">No prior period to compare</span>;
+  if (value == null) return null;
   const good = invert ? value < 0 : value > 0;
   const zero = Math.abs(value) < 0.05;
   return (
@@ -120,12 +120,12 @@ export function Panel({ title, meta, actions, children, className, pad = true }:
   return (
     <section className={cx("bg-card border border-line rounded-[12px] shadow-[0_1px_2px_rgba(0,0,0,0.04)] min-w-0", className)}>
       {(title || actions) && (
-        <header className="flex items-center justify-between gap-4 px-4 h-11 border-b border-line">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 min-h-11 border-b border-line">
           <div className="flex items-baseline gap-2 min-w-0">
             {title && <h2 className="text-[13px] font-medium truncate">{title}</h2>}
             {meta && <span className="text-[12px] text-ink-3 truncate">{meta}</span>}
           </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+          {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
         </header>
       )}
       <div className={cx(pad && "p-4")}>{children}</div>
@@ -211,4 +211,48 @@ export function Bar({ pct, tone = "neutral" }: { pct: number | null; tone?: "acc
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="font-mono text-[11px] px-1 h-5 inline-flex items-center rounded-[4px] border border-line bg-raised text-ink-2">{children}</kbd>;
+}
+
+// Tabs that are links, so the selected view lives in the URL.
+export function Tabs({ items, current }: { items: { href: string; label: string; count?: number }[]; current: string }) {
+  return (
+    <div className="flex gap-1 border-b border-line mb-6 overflow-x-auto" role="tablist">
+      {items.map((t) => {
+        const on = t.href === current;
+        return (
+          <Link
+            key={t.href}
+            href={t.href}
+            role="tab"
+            aria-selected={on}
+            className={cx("h-9 px-3 -mb-px inline-flex items-center gap-2 text-[13px] border-b-2 whitespace-nowrap transition-colors duration-150", on ? "border-ink text-ink font-medium" : "border-transparent text-ink-2 hover:text-ink")}
+          >
+            {t.label}
+            {t.count ? <span className="font-mono text-[11px] text-ink-3 tnum">{t.count}</span> : null}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}
+
+export function Code({ children, className }: { children: ReactNode; className?: string }) {
+  return <code className={cx("font-mono text-[12px] bg-raised px-1.5 py-0.5 rounded-[5px] break-all", className)}>{children}</code>;
+}
+
+export function Pre({ children }: { children: ReactNode }) {
+  return <pre className="font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[8px] overflow-x-auto whitespace-pre">{children}</pre>;
+}
+
+export function KV({ rows }: { rows: [ReactNode, ReactNode][] }) {
+  return (
+    <dl className="grid grid-cols-[minmax(120px,max-content)_1fr] gap-x-6 gap-y-2 text-[13px]">
+      {rows.map(([k, v], i) => (
+        <div key={i} className="contents">
+          <dt className="text-ink-3">{k}</dt>
+          <dd className="min-w-0 break-words">{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 }

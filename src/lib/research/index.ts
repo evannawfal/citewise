@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema as s } from "@/db";
-import type { ActionEvidence, ActionKind, ActionProblem, Intent, PlatformId, ResearchReport, TechnicalCheck } from "@/db/schema";
+import type { ActionEvidence, ActionKind, ActionProblem, Intent, PlatformId, ResearchAgent, ResearchReport, TechnicalCheck } from "@/db/schema";
 import { id, randomHex } from "@/lib/ids";
 import { loadProjectContext, type ProjectContext } from "@/lib/data/context";
 import { enqueue } from "@/lib/jobs/queue";
@@ -58,7 +58,20 @@ type Proposal = {
   promptIds: string[];
   evidence: ActionEvidence;
   context?: string; // extra material for the model when refining
+  category?: string; // the agent's own finding type (Gaps, Comparisons, Review sites...)
+  threadState?: "open" | "answered" | "closed";
 };
+
+// Research is five agents, each reading the same evidence for one kind of
+// work, then one ranking over all of them.
+export const AGENTS: { id: ResearchAgent; label: string; kind: ActionKind[] }[] = [
+  { id: "new_pages", label: "New pages", kind: ["new_page"] },
+  { id: "page_edits", label: "Page edits", kind: ["page_edit"] },
+  { id: "technical", label: "Technical", kind: ["technical"] },
+  { id: "outreach", label: "Outreach", kind: ["outreach"] },
+  { id: "community", label: "Community", kind: ["community"] },
+];
+const agentOf = (k: ActionKind): ResearchAgent => AGENTS.find((a) => a.kind.includes(k))!.id;
 
 const INTENT_WEIGHT: Record<Intent, number> = { purchase: 1, comparison: 0.9, alternatives: 0.9, use_case: 0.8, awareness: 0.55 };
 const EFFORT_DIV = { small: 1, medium: 1.4, large: 2 };
@@ -111,6 +124,7 @@ export async function runResearch(rid: string) {
 async function research(rid: string, ctx: ProjectContext): Promise<ResearchReport> {
   const db = await getDb();
   const projectId = ctx.project.id;
+  seenTitles.clear();
   const since = new Date(Date.now() - 30 * 86_400_000);
   const rows = await db
     .select({ a: s.answers, p: s.prompts, text: s.promptVersions.text })
@@ -159,6 +173,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
       const score = gap * intentW * confidence * 100 / EFFORT_DIV.medium;
       proposals.push({
         fingerprint: `list_absent:${pid}`,
+        category: "Gaps",
         kind: "new_page",
         problem: ownCited ? "list_absent" : "missing_page",
         title: `Publish a page that answers "${promptText}"`,
@@ -179,6 +194,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
         const target = rs.flatMap((r) => (cBy.get(r.a.id) ?? []).filter((c) => c.sourceType === "owned")).map((c) => c.url)[0] ?? `https://${ctx.ownedDomain}/`;
         proposals.push({
           fingerprint: `list_low_rank:${pid}`,
+          category: "Positioning",
           kind: "page_edit",
           problem: "list_low_rank",
           title: `Move up for "${promptText}"`,
@@ -200,6 +216,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
       const score = (rivalCited / n) * intentW * confidence * 80 / EFFORT_DIV.medium;
       proposals.push({
         fingerprint: `page_read_rival_won:${pid}`,
+        category: "Missing claims",
         kind: "page_edit",
         problem: "page_read_rival_won",
         title: `Cover what the cited rival page covers for "${promptText}"`,
@@ -214,6 +231,37 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
         context: topUrl,
       });
     }
+  }
+
+  // --- Comparisons: where buyers compare and a rival leads, a head-to-head
+  // page is the page assistants quote for that question
+  const compLead = new Map<string, { n: number; promptIds: Set<string>; answerIds: string[] }>();
+  for (const r of scored.filter((x) => x.p.intent === "comparison" || x.p.intent === "alternatives")) {
+    for (const m of mBy.get(r.a.id) ?? []) {
+      if (m.isBrand) continue;
+      const cur = compLead.get(m.companyKey) ?? { n: 0, promptIds: new Set<string>(), answerIds: [] };
+      cur.n++;
+      cur.promptIds.add(r.p.id);
+      cur.answerIds.push(r.a.id);
+      compLead.set(m.companyKey, cur);
+    }
+  }
+  for (const [key, v] of [...compLead.entries()].sort((a, b) => b[1].n - a[1].n).slice(0, 3)) {
+    if (v.n < 3) continue;
+    const rival = ctx.nameOf(key);
+    proposals.push({
+      fingerprint: `comparison:${key}`,
+      category: "Comparisons",
+      kind: "new_page",
+      problem: "missing_page",
+      title: `Publish "${ctx.brand.name} vs ${rival}"`,
+      why: `${rival} is named in ${v.n} answers to comparison and alternatives questions. A fair head-to-head page is what assistants quote for these.`,
+      details: [`Cover who each is for, pricing, the features buyers ask about, and switching. Use only checkable facts about ${rival}.`],
+      score: Math.min(55, 12 + v.n * 2.5),
+      effort: "medium",
+      promptIds: [...v.promptIds].slice(0, 6),
+      evidence: { answerIds: v.answerIds.slice(0, 12), citationIds: [], urls: [] },
+    });
   }
 
   // --- Engine gaps --------------------------------------------------------
@@ -264,10 +312,11 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
     const urls = [...new Set(cs.map((c) => c.url))];
     proposals.push({
       fingerprint: `${community ? "community" : "outreach"}:${key}`,
+      category: community ? (cs[0].domain.includes("reddit") ? "Reddit" : /stackexchange|stackoverflow|quora/.test(cs[0].domain) ? "Q&A" : "Forums") : type === "review" ? "Review sites" : /best|top|\d+ /i.test(cs[0].title ?? "") ? "Listicles" : "Roundups",
       kind: community ? "community" : "outreach",
       problem: community ? "community_absent" : "list_absent",
       title: community
-        ? `Join the thread: ${cs[0].title ?? cs[0].domain}`
+        ? `Join the thread: ${threadLabel(cs[0].url, cs[0].title ?? cs[0].domain)}`
         : type === "review"
           ? `Get reviewed on ${cs[0].domain}`
           : `Get included in "${cs[0].title ?? cs[0].domain}" (${cs[0].domain})`,
@@ -299,6 +348,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
   for (const [cat, fs] of flagsByCat) {
     proposals.push({
       fingerprint: `wrong_claim:${cat}`,
+      category: "Wrong facts",
       kind: "page_edit",
       problem: "wrong_claim",
       title: `Correct what AI says about your ${cat}`,
@@ -321,6 +371,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
   for (const c of audit.checks.filter((c) => c.status === "fix")) {
     proposals.push({
       fingerprint: `tech:${c.id}`,
+      category: c.label,
       kind: "technical",
       problem: "technical_defect",
       title: techTitle(c),
@@ -333,6 +384,17 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
       evidence: { answerIds: [], citationIds: [], urls: c.url ? [c.url] : [] },
     });
   }
+
+  // --- Community agent: is each thread still open, and did anyone from the
+  // company already answer?
+  await setStage(rid, "Checking threads");
+  if (!ctx.project.isDemo) {
+    for (const p of proposals.filter((x) => x.kind === "community" && x.targetUrl?.includes("reddit.com")).slice(0, 12)) {
+      p.threadState = await redditThreadState(p.targetUrl!, [ctx.brand.name, ...ctx.brand.aliases]).catch(() => undefined);
+      if (p.threadState === "answered") p.score *= 0.4;
+      if (p.threadState === "closed") p.score *= 0.2;
+    }
+  } else for (const p of proposals.filter((x) => x.kind === "community")) p.threadState = "open";
 
   // --- Model pass: sharper titles, missing claims from cited pages --------
   await setStage(rid, "Ranking the work");
@@ -354,7 +416,22 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
     return { topic, answers: rs.length, brandRate: rs.length ? rs.filter((r) => brandIn(r.a.id)).length / rs.length : 0, leader: lead ? ctx.nameOf(lead[0]) : null, leaderRate: lead ? lead[1] / rs.length : 0 };
   });
 
+  const ranked = [...proposals].sort((a, b) => b.score - a.score).slice(0, Number(process.env.PLAN_MAX_ACTIONS ?? 40));
+  const agents = AGENTS.map((ag) => {
+    const mine = ranked.filter((p) => agentOf(p.kind) === ag.id);
+    const categories: Record<string, number> = {};
+    for (const p of mine) categories[p.category ?? "Other"] = (categories[p.category ?? "Other"] ?? 0) + 1;
+    const notes: string[] = [];
+    if (ag.id === "technical") notes.push(`${audit.checks.filter((c) => c.status === "fine").length} checks fine, ${audit.checks.filter((c) => c.status === "fix").length} to fix`);
+    if (ag.id === "community") {
+      const st = mine.filter((p) => p.threadState);
+      if (st.length) notes.push(`${st.filter((p) => p.threadState === "open").length} open, ${st.filter((p) => p.threadState === "answered").length} already answered, ${st.filter((p) => p.threadState === "closed").length} closed`);
+    }
+    return { id: ag.id, label: ag.label, findings: mine.length, categories, notes };
+  });
+
   return {
+    agents,
     answersRead: rows.length,
     actionsProposed: saved,
     technical: audit.checks,
@@ -442,6 +519,8 @@ async function persistPlan(rid: string, ctx: ProjectContext, proposals: Proposal
         topic: p.topic ?? null,
         promptIds: p.promptIds,
         evidence: p.evidence,
+        agent: agentOf(p.kind),
+        threadState: p.threadState ?? null,
         updatedAt: new Date(),
       };
       if (!prev) {
@@ -574,4 +653,27 @@ function safePath(u: string) {
   } catch {
     return null;
   }
+}
+
+// "r/freelance: Which invoicing app do you use?", plus the thread id when two
+// threads share a title, so plan rows can be told apart.
+const seenTitles = new Map<string, number>();
+function threadLabel(url: string, title: string) {
+  const m = /reddit\.com\/r\/([^/]+)\/comments\/([^/]+)/.exec(url);
+  const sub = m ? `r/${m[1]}` : "";
+  const clean = title.replace(/\s*:\s*r\/\w+\s*$/i, "").trim();
+  const base = sub ? `${sub}: ${clean}` : clean;
+  const n = (seenTitles.get(base) ?? 0) + 1;
+  seenTitles.set(base, n);
+  return n > 1 ? `${base} (thread ${m?.[2] ?? n})` : base;
+}
+
+async function redditThreadState(url: string, names: string[]): Promise<"open" | "answered" | "closed"> {
+  const res = await fetch(url.replace(/\/?(\?.*)?$/, "/.json?limit=200"), { headers: { "user-agent": `CitewiseBot/1.0 (+${process.env.APP_URL ?? ""})` }, signal: AbortSignal.timeout(10_000) });
+  if (!res.ok) throw new Error(String(res.status));
+  const j = (await res.json()) as { data: { children: { data: { locked?: boolean; archived?: boolean } }[] } }[];
+  const post = j[0]?.data.children[0]?.data;
+  if (post?.locked || post?.archived) return "closed";
+  const text = JSON.stringify(j[1] ?? {}).toLowerCase();
+  return names.some((n) => n && text.includes(n.toLowerCase())) ? "answered" : "open";
 }

@@ -4,10 +4,11 @@ import { useActionState } from "react";
 import { signInWithEmail } from "../actions";
 import { SubmitButton } from "@/components/client";
 
-export function EmailSignIn({ showDivider, gated = false }: { showDivider: boolean; gated?: boolean }) {
+export function EmailSignIn({ showDivider, gated = false, next }: { showDivider: boolean; gated?: boolean; next?: string }) {
   const [state, action] = useActionState(signInWithEmail, null);
   return (
     <form action={action} className="grid gap-3">
+      {next && <input type="hidden" name="next" value={next} />}
       {showDivider && <p className="text-center text-[12px] text-ink-3">or, on a development server</p>}
       <label className="grid gap-1.5">
         <span className="text-[12px] font-medium text-ink-2">Work email</span>

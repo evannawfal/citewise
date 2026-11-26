@@ -4,6 +4,8 @@ import { z } from "zod";
 import { authenticateApiKey } from "@/lib/auth";
 import { OPS, toApiError } from "@/lib/api/ops";
 import { rateLimit } from "@/lib/api/http";
+import { requireActivePlan } from "@/lib/billing";
+import { appUrl } from "@/lib/notify";
 
 // A Model Context Protocol server over streamable HTTP (JSON responses).
 // Every REST operation is also an MCP tool, from the same definitions.
@@ -14,6 +16,12 @@ type RpcReq = { jsonrpc: "2.0"; id?: string | number | null; method: string; par
 
 const rpc = (id: RpcReq["id"], result: unknown) => ({ jsonrpc: "2.0", id: id ?? null, result });
 const rpcErr = (id: RpcReq["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+function withProject(js: Record<string, unknown>) {
+  const props = (js.properties as Record<string, unknown>) ?? {};
+  if ("projectId" in props) return js;
+  return { ...js, properties: { ...props, projectId: { type: "string", description: "Project to act on. Defaults to the connection's project, then the newest." } } };
+}
 
 function toolSchema(schema: z.ZodObject<z.ZodRawShape>) {
   const js = z.toJSONSchema(schema, { io: "input", unrepresentable: "any" }) as Record<string, unknown>;
@@ -35,27 +43,38 @@ async function handleOne(msg: RpcReq, auth: NonNullable<Awaited<ReturnType<typeo
       return rpc(msg.id, {});
     case "tools/list":
       return rpc(msg.id, {
-        tools: OPS.map((op) => ({
+        tools: OPS.filter((op) => !op.sessionOnly && !op.public).map((op) => ({
           name: op.name,
-          description: op.description,
-          inputSchema: toolSchema(op.input),
-          annotations: { readOnlyHint: !op.write, destructiveHint: op.method === "DELETE" },
+          description: op.cost ? `Costs ${op.cost}. ${op.description}` : op.description,
+          inputSchema: withProject(toolSchema(op.input)),
+          annotations: {
+            readOnlyHint: !op.write,
+            // Spends credits, publishes, sends or deletes
+            destructiveHint: !!op.write && (!!op.cost || op.method === "DELETE" || /publish|send|approve/.test(op.name)),
+            idempotentHint: !op.write || op.method === "PUT" || op.method === "PATCH" || ["add_prompt", "pause_prompt", "start_action", "dismiss_action", "dismiss_opportunity"].includes(op.name),
+            openWorldHint: false,
+          },
         })),
       });
     case "tools/call": {
       const name = String(msg.params?.name ?? "");
-      const op = OPS.find((o) => o.name === name);
+      const op = OPS.find((o) => o.name === name && !o.sessionOnly && !o.public);
       if (!op) return rpcErr(msg.id, -32602, `Unknown tool ${name}`);
+      const args = { ...((msg.params?.arguments as Record<string, unknown>) ?? {}) };
+      // A projectId argument wins over the connection's X-Citewise-Project
+      const callProject = typeof args.projectId === "string" && !("projectId" in op.input.shape) ? (args.projectId as string) : projectHeader;
+      if (!("projectId" in op.input.shape)) delete args.projectId;
       const rl = rateLimit(auth.keyId, !!op.write);
       if (!rl.ok) return rpc(msg.id, { isError: true, content: [{ type: "text", text: `Rate limited; retry in ${rl.retryAfter}s` }] });
-      const parsed = op.input.safeParse(msg.params?.arguments ?? {});
+      const parsed = op.input.safeParse(args);
       if (!parsed.success) return rpc(msg.id, { isError: true, content: [{ type: "text", text: `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` }] });
       try {
-        const result = await op.run({ auth, projectHeader }, parsed.data);
+        if (op.write) await requireActivePlan(auth.workspaceId);
+        const result = await op.run({ auth, projectHeader: callProject }, parsed.data);
         return rpc(msg.id, { content: [{ type: "text", text: JSON.stringify(result, null, 2) }], structuredContent: typeof result === "object" && result && !Array.isArray(result) ? result : { result } });
       } catch (e) {
         const err = toApiError(e);
-        return rpc(msg.id, { isError: true, content: [{ type: "text", text: `${err.code}: ${err.message}` }] });
+        return rpc(msg.id, { isError: true, content: [{ type: "text", text: JSON.stringify({ error: err.message, code: err.code, details: err.details }) }] });
       }
     }
     default:
@@ -66,7 +85,11 @@ async function handleOne(msg: RpcReq, auth: NonNullable<Awaited<ReturnType<typeo
 
 export async function POST(req: NextRequest) {
   const auth = await authenticateApiKey(req.headers.get("authorization"));
-  if (!auth) return NextResponse.json(rpcErr(null, -32001, "Missing or invalid API key. Send Authorization: Bearer sk_..."), { status: 401, headers: { "www-authenticate": 'Bearer realm="citewise"' } });
+  if (!auth)
+    return NextResponse.json(rpcErr(null, -32001, "Sign in (OAuth) or send Authorization: Bearer sk_..."), {
+      status: 401,
+      headers: { "www-authenticate": `Bearer realm="citewise", resource_metadata="${appUrl("/.well-known/oauth-protected-resource")}"` },
+    });
   let body: RpcReq | RpcReq[];
   try {
     body = await req.json();
@@ -83,7 +106,11 @@ export async function POST(req: NextRequest) {
   return NextResponse.json(out, { headers: { "mcp-protocol-version": PROTOCOL } });
 }
 
+// Stateless: no server-initiated stream and no sessions to delete.
 export async function GET() {
-  // No server-initiated stream; clients use POST only.
+  return new NextResponse("Method not allowed", { status: 405, headers: { allow: "POST" } });
+}
+
+export async function DELETE() {
   return new NextResponse("Method not allowed", { status: 405, headers: { allow: "POST" } });
 }

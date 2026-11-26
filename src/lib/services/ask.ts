@@ -1,15 +1,17 @@
 import { and, desc, eq, gte, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema as s } from "@/db";
+import type { ActionKind } from "@/db/schema";
 import { id, randomHex } from "@/lib/ids";
 import { llmJson } from "@/lib/llm";
-import * as credits from "@/lib/credits";
-import { CREDIT_COSTS } from "@/lib/plans";
 import { overview } from "@/lib/metrics";
 import { platformInfo } from "@/lib/platforms";
 import { rerank } from "@/lib/research";
 
 const AskOut = z.object({
+  needsTools: z
+    .boolean()
+    .describe("True when the question asks to do something, needs data not given here (contacts, campaigns, social posts, content drafts, settings), or needs the web. Then leave answer empty."),
   answer: z.string().describe("Markdown. Refer to evidence as [A1], [A2] matching the answer labels given."),
   usedAnswers: z.array(z.string()),
   suggestedAction: z
@@ -19,15 +21,12 @@ const AskOut = z.object({
 
 const words = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []);
 
-// Ask questions about the stored answers ("why does Fernbill win agency
-// questions?"). The reply only uses evidence it is given and links to it.
-export async function ask(projectId: string, userId: string, question: string) {
+// The fast path for read-only questions about visibility ("why does Fernbill
+// win agency questions?"): one model call over the metrics and the stored
+// answers most related to the question, no tool loop. The model also says
+// when the question needs tools, and the agent takes over.
+export async function answerFromEvidence(projectId: string, question: string) {
   const db = await getDb();
-  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
-  const cost = CREDIT_COSTS.ask_message + CREDIT_COSTS.ask_tool;
-  await credits.ensure(project.workspaceId, cost);
-  await db.insert(s.askMessages).values({ id: id("ask"), projectId, userId, role: "user", content: question });
-
   const ov = await overview(projectId, { rangeDays: 30 });
   const since = new Date(Date.now() - 30 * 86_400_000);
   const rows = await db
@@ -59,9 +58,10 @@ export async function ask(projectId: string, userId: string, question: string) {
 
   const out = await llmJson({
     name: "ask_reply",
+    tier: "fast",
     system:
       `You answer questions about how AI assistants describe ${ov.brandName}, using only the metrics and stored answers provided. ` +
-      "Quote or paraphrase specific answers and cite them as [A1] etc. If the evidence does not answer the question, say so plainly. " +
+      "Quote or paraphrase specific answers and cite them as [A1] etc. Give numbers with their counts (12 of 40). If the evidence does not answer the question, say so plainly. " +
       "When a concrete piece of work would help, suggest one action; otherwise return null.",
     user: `Question: ${question}\n\nMetrics:\n${summary}\n\nStored answers:\n${labelled
       .map((a) => `[${a.label}] ${platformInfo(a.platform).label}, ${a.observedAt?.toISOString().slice(0, 10)}, prompt "${a.prompt}"\n${(a.text ?? "").slice(0, 1400)}\nCited: ${a.urls.join(", ") || "none"}`)
@@ -71,24 +71,19 @@ export async function ask(projectId: string, userId: string, question: string) {
     projectId,
   });
   const sources = labelled.filter((a) => out.usedAnswers.includes(a.label) || out.answer.includes(`[${a.label}]`)).map((a) => ({ answerId: a.id, label: a.label }));
-  const mid = id("ask");
-  await db.insert(s.askMessages).values({ id: mid, projectId, role: "assistant", content: out.answer, sources, suggestedAction: out.suggestedAction });
-  await credits.charge(project.workspaceId, cost, "Ask", mid);
-  return mid;
+  return { needsTools: out.needsTools, answer: out.answer, sources, suggestedAction: out.suggestedAction };
 }
 
-export async function addAskSuggestionToPlan(projectId: string, messageId: string) {
+// "Ask, then act": a suggestion from a chat answer becomes a plan item.
+export async function addSuggestionToPlan(projectId: string, sourceId: string, sa: { kind: ActionKind; title: string; why: string }, answerIds: string[] = []) {
   const db = await getDb();
-  const [m] = await db.select().from(s.askMessages).where(and(eq(s.askMessages.id, messageId), eq(s.askMessages.projectId, projectId)));
-  if (!m?.suggestedAction) return null;
-  const sa = m.suggestedAction;
   const aid = id("act");
   await db
     .insert(s.actions)
     .values({
       id: aid,
       projectId,
-      fingerprint: `ask:${messageId}`,
+      fingerprint: `ask:${sourceId}`,
       kind: sa.kind,
       problem: "other",
       title: sa.title,
@@ -99,11 +94,12 @@ export async function addAskSuggestionToPlan(projectId: string, messageId: strin
       score: 30,
       rank: 0,
       status: "suggested",
-      evidence: { answerIds: m.sources.map((x) => x.answerId!).filter(Boolean), citationIds: [], urls: [] },
+      evidence: { answerIds, citationIds: [], urls: [] },
       completionToken: randomHex(16),
     })
     .onConflictDoNothing();
-  await db.insert(s.actionEvents).values({ id: id("aev"), actionId: aid, kind: "proposed", actor: "ask", note: "Added from Ask" });
+  const [a] = await db.select({ id: s.actions.id }).from(s.actions).where(and(eq(s.actions.projectId, projectId), eq(s.actions.fingerprint, `ask:${sourceId}`)));
+  await db.insert(s.actionEvents).values({ id: id("aev"), actionId: a.id, kind: "proposed", actor: "chat", note: "Added from chat" });
   await rerank(projectId);
-  return aid;
+  return a.id;
 }

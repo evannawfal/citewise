@@ -22,6 +22,13 @@
       "when": 1795498726379,
       "tag": "0002_worker_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795717853775,
+      "tag": "0003_jam_parity",
+      "breakpoints": true
     }
   ]
 }

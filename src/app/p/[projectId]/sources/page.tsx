@@ -32,7 +32,7 @@ export default async function Sources({ params, searchParams }: { params: Promis
           { key: "type", label: "Type", allLabel: "All types", options: src.byType.map((t) => ({ value: t.type, label: SOURCE_LABEL[t.type] })) },
         ]}
       />
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
         <Panel title="Most cited sites" meta={`${src.totalUrls.toLocaleString()} cited URLs in ${src.withCitationData.toLocaleString()} answers with citation data`} pad={false}>
           {domains.length ? (
             <div className="overflow-x-auto">

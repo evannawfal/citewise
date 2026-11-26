@@ -11,7 +11,37 @@ export const CREDIT_COSTS = {
   make_pr: 20,
   pitch_draft: 10,
   edit_request: 15,
+  search_lookup: 10,
+  lead_verified_email: 10,
+  lead_verified_mobile: 20,
+  email_draft: 2,
+  social_reply: 5,
+  slideshow: 10,
+  prompt_suggestions: 0,
 } as const;
+
+// What each credit price covers, for the pricing endpoint and the usage page
+export const CREDIT_COST_NOTES: { action: string; credits: number | string; description: string }[] = [
+  { action: "Message the agent", credits: CREDIT_COSTS.ask_message, description: "Each chat message you send" },
+  { action: "Each tool the agent runs", credits: CREDIT_COSTS.ask_tool, description: "Reads, lookups and changes the agent makes while answering" },
+  { action: "Search or lookup", credits: CREDIT_COSTS.search_lookup, description: "Web search, person lookup, social search run by the agent" },
+  { action: "Lead with verified email", credits: CREDIT_COSTS.lead_verified_email, description: "Only charged when the address verifies" },
+  { action: "Lead with verified mobile", credits: CREDIT_COSTS.lead_verified_mobile, description: "Only charged when a number is found" },
+  { action: "Researched article", credits: `about ${CREDIT_COSTS.article_agent}`, description: "Outline, draft, linter and a second-model review. Held up front, charged only if a draft is saved" },
+  { action: "Quick draft", credits: `about ${CREDIT_COSTS.article_quick}`, description: "One pass, no review" },
+  { action: "Open a pull request", credits: CREDIT_COSTS.make_pr, description: "Charged only if the pull request opens" },
+  { action: "Research again", credits: CREDIT_COSTS.research_rerun, description: "The first run is free. Charged only if the run succeeds" },
+  { action: "Pitch or reply draft", credits: CREDIT_COSTS.pitch_draft, description: "Outreach email or community reply" },
+  { action: "Personalized email", credits: CREDIT_COSTS.email_draft, description: "Per contact in a campaign. Sending is free" },
+  { action: "Slideshow", credits: CREDIT_COSTS.slideshow, description: "Carousel script with captions" },
+];
+
+export const TOPUP_PACKS = [
+  { credits: 500, usd: 12 },
+  { credits: 1000, usd: 20 },
+  { credits: 5000, usd: 90 },
+  { credits: 10000, usd: 170 },
+];
 
 export type CreditKind = keyof typeof CREDIT_COSTS;
 

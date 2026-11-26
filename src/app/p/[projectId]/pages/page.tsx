@@ -38,7 +38,7 @@ export default async function Pages({ params, searchParams }: { params: Promise<
         params={sp}
         groups={[{ key: "show", label: "Show", allLabel: "All pages", options: [{ value: "cited", label: `Cited (${citedCount})` }, { value: "uncited", label: "Never cited" }] }]}
       />
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
         <Panel title={`${rows.length} pages`} pad={false}>
           {rows.length ? (
             <div className="overflow-x-auto">

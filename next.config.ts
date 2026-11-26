@@ -5,6 +5,10 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   cacheComponents: false,
   serverExternalPackages: ["@electric-sql/pglite", "pg"],
+  // OAuth discovery documents for MCP clients live under /.well-known
+  async rewrites() {
+    return [{ source: "/.well-known/:path*", destination: "/api/well-known/:path*" }];
+  },
   turbopack: {
     rules: {
       "*.css": {

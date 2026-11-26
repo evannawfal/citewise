@@ -27,6 +27,10 @@ export function gateExempt(pathname: string) {
     pathname.startsWith("/api/v1/") ||
     pathname === "/api/mcp" ||
     pathname.startsWith("/api/worker/") ||
+    pathname.startsWith("/api/channels/") ||
+    pathname.startsWith("/api/oauth/") ||
+    pathname.startsWith("/.well-known/") ||
+    pathname === "/api/billing/webhook" ||
     pathname === "/api/health"
   );
 }

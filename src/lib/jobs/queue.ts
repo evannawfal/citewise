@@ -3,7 +3,7 @@ import { getDb, schema as s } from "@/db";
 import { id } from "@/lib/ids";
 import { kickWorker } from "./kick";
 
-export type QueueName = "collect" | "finalize_run" | "research" | "execute_action" | "article" | "deliver_notification" | "verify_action";
+export type QueueName = "collect" | "finalize_run" | "research" | "execute_action" | "article" | "deliver_notification" | "verify_action" | "chat" | "flush_outbox" | "outreach" | "social" | "workflow" | "suggest_prompts" | "delivery" | "maintenance";
 
 export async function enqueue(queue: QueueName, payload: Record<string, unknown>, opts: { delayMs?: number; maxAttempts?: number } = {}) {
   const db = await getDb();

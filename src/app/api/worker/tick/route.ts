@@ -1,5 +1,5 @@
 import { after, NextResponse, type NextRequest } from "next/server";
-import { drain, schedule } from "@/lib/jobs/worker";
+import { drain, periodic, schedule } from "@/lib/jobs/worker";
 import { kickWorker } from "@/lib/jobs/kick";
 import { bearerMatches } from "@/lib/jobs/secret";
 
@@ -12,6 +12,7 @@ async function tick(req: NextRequest) {
   if (!bearerMatches(req.headers.get("authorization"), process.env.CRON_SECRET)) return new NextResponse("Unauthorized", { status: 401 });
   after(async () => {
     await schedule();
+    await periodic();
     const r = await drain(270_000);
     if (r.ran && r.remaining > 0) kickWorker();
   });

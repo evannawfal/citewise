@@ -13,15 +13,17 @@ import { balance, recentCharges, InsufficientCreditsError } from "@/lib/credits"
 import { id, randomHex } from "@/lib/ids";
 import { isPublicHttpsUrl } from "@/lib/notify";
 import { platformInfo } from "@/lib/platforms";
+import { PlanInactiveError } from "@/lib/billing";
+import { OpportunityError } from "@/lib/content/opportunities";
+import { DeliveryError } from "@/lib/content/delivery";
+import { WorkflowConflictError } from "@/lib/workflows";
+import { TeamError } from "@/lib/team";
+import { OutreachError } from "@/lib/outreach/campaigns";
+import { ChatError } from "@/lib/chat/agent";
 
-export type ApiAuth = { workspaceId: string; userId: string; role: string };
-export type Ctx = { auth: ApiAuth; projectHeader: string | null };
-
-export class ApiError extends Error {
-  constructor(public status: number, public code: string, message: string, public details?: unknown) {
-    super(message);
-  }
-}
+import { ApiError, project, ownAction, page, Range, Paging, type Op } from "./common";
+import { MORE_OPS } from "./ops-more";
+export { ApiError, type ApiAuth, type Ctx, type Op } from "./common";
 
 export function toApiError(e: unknown): ApiError {
   if (e instanceof ApiError) return e;
@@ -29,38 +31,15 @@ export function toApiError(e: unknown): ApiError {
   if (e instanceof InsufficientCreditsError) return new ApiError(402, "insufficient_credits", e.message);
   if (e instanceof ConflictError || e instanceof ResearchConflictError) return new ApiError(409, "conflict", e.message);
   if (e instanceof PromptError) return new ApiError(e.code === "not_found" ? 404 : e.code === "cap" ? 422 : 400, e.code === "not_found" ? "not_found" : e.code === "cap" ? "unprocessable" : "invalid_request", e.message);
+  if (e instanceof PlanInactiveError) return new ApiError(402, "plan_inactive", e.message);
+  if (e instanceof OpportunityError) return new ApiError(e.code === "not_found" ? 404 : e.code === "invalid" ? 400 : 409, e.code === "not_found" ? "not_found" : e.code === "invalid" ? "invalid_request" : "conflict", e.message);
+  if (e instanceof WorkflowConflictError) return new ApiError(409, "workflow_conflict", e.message, { runId: e.runId });
+  if (e instanceof TeamError) return new ApiError(403, "forbidden", e.message);
+  if (e instanceof DeliveryError || e instanceof OutreachError || e instanceof ChatError) return new ApiError(422, "unprocessable", e.message);
   if (e instanceof ex.ActionError) return new ApiError(e.code === "invalid_state" || e.code === "closed" ? 409 : 422, e.code === "invalid_state" || e.code === "closed" ? "conflict" : "unprocessable", e.message);
   console.error("[api]", e);
   return new ApiError(500, "internal_error", "Something went wrong. Retry once, then contact support with the request id.");
 }
-
-async function project(ctx: Ctx) {
-  const db = await getDb();
-  const where = ctx.projectHeader
-    ? and(eq(s.projects.id, ctx.projectHeader), eq(s.projects.workspaceId, ctx.auth.workspaceId), isNull(s.projects.archivedAt))
-    : and(eq(s.projects.workspaceId, ctx.auth.workspaceId), isNull(s.projects.archivedAt));
-  const [p] = await db.select().from(s.projects).where(where).orderBy(desc(s.projects.createdAt)).limit(1);
-  if (!p) throw new ApiError(404, "not_found", ctx.projectHeader ? "X-Citewise-Project is not an active project in this workspace" : "This workspace has no project yet");
-  return p;
-}
-
-async function ownAction(ctx: Ctx, actionId: string) {
-  const p = await project(ctx);
-  const db = await getDb();
-  const [a] = await db.select().from(s.actions).where(and(eq(s.actions.id, actionId), eq(s.actions.projectId, p.id)));
-  if (!a) throw new ApiError(404, "not_found", "No such action in this project");
-  return { p, a };
-}
-
-const page = <T,>(items: T[], limit = 100, cursor?: string) => {
-  const off = cursor ? Number(Buffer.from(cursor, "base64url").toString()) || 0 : 0;
-  const slice = items.slice(off, off + limit);
-  const next = off + limit < items.length ? Buffer.from(String(off + limit)).toString("base64url") : null;
-  return { slice, pageInfo: { limit, hasNextPage: !!next, nextCursor: next, totalCount: items.length } };
-};
-
-const Range = z.coerce.number().refine((n) => [7, 30, 90].includes(n), "rangeDays must be 7, 30 or 90").default(30);
-const Paging = { limit: z.coerce.number().int().min(1).max(100).default(100), cursor: z.string().optional() };
 
 function actionView(a: typeof s.actions.$inferSelect) {
   return {
@@ -84,18 +63,7 @@ function actionView(a: typeof s.actions.$inferSelect) {
   };
 }
 
-export type Op = {
-  name: string; // MCP tool name
-  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
-  path: string; // REST path under /v1, with {params}
-  description: string;
-  input: z.ZodObject<z.ZodRawShape>;
-  write?: boolean;
-  public?: boolean;
-  run: (ctx: Ctx, input: Record<string, unknown>) => Promise<unknown>;
-};
-
-export const OPS: Op[] = [
+const CORE_OPS: Op[] = [
   {
     name: "get_me",
     method: "GET",
@@ -434,12 +402,27 @@ export const OPS: Op[] = [
     name: "create_action_execution",
     method: "POST",
     path: "/actions/{actionId}/executions",
-    description: "Have Citewise do an action: draft the page (new_page), prepare the code change (page_edit, technical) or draft the pitch or reply. mode: agent (researched) or one_shot.",
+    description:
+      "Have Citewise do an action. mode one_shot (default) runs the pipeline: drafts the page (about 65 credits, researched; depth quick for about 45), prepares the code change, or drafts the pitch or reply. mode agent hands it to the Citewise agent and returns runId and chatUrl to follow along.",
     write: true,
-    input: z.object({ actionId: z.string(), mode: z.enum(["agent", "one_shot"]).default("agent") }),
+    cost: "about 10 to 65 credits",
+    input: z.object({ actionId: z.string(), mode: z.enum(["agent", "one_shot"]).default("one_shot"), depth: z.enum(["researched", "quick"]).default("researched") }),
     run: async (ctx, i) => {
-      await ownAction(ctx, i.actionId as string);
-      return ex.executeAction(i.actionId as string, { mode: i.mode as "agent", actor: `api:${ctx.auth.userId}` });
+      const { p, a } = await ownAction(ctx, i.actionId as string);
+      if (i.mode === "agent") {
+        const { createThread, sendMessage } = await import("@/lib/chat/agent");
+        const { appUrl } = await import("@/lib/notify");
+        const tid = await createThread({ workspaceId: ctx.auth.workspaceId, userId: ctx.auth.userId, projectId: p.id, source: "action", actionId: a.id, title: a.title });
+        await sendMessage(tid, `Do this plan item end to end, then report it done with complete_action.
+
+Action ${a.id}: ${a.title}
+Why: ${a.why}
+${a.details.map((d) => `- ${d}`).join("\n")}
+Read it with get_action first. Ask before spending more than 65 credits.`);
+        await ex.startAction(a.id, `agent:${tid}`).catch(() => {});
+        return { status: "started", work: "agent_task", runId: tid, chatUrl: appUrl(`/p/${p.id}/chat/${tid}`) };
+      }
+      return ex.executeAction(a.id, { mode: i.depth === "quick" ? "one_shot" : "agent", actor: `api:${ctx.auth.userId}` });
     },
   },
   {
@@ -666,20 +649,27 @@ export const OPS: Op[] = [
   },
 ];
 
+export const OPS: Op[] = [...CORE_OPS.filter((o) => !MORE_OPS.some((m) => m.name === o.name)), ...MORE_OPS];
+
+// The route with the most literal segments wins (/prompts/cap before
+// /prompts/{promptId}).
 export function matchOp(method: string, path: string): { op: Op; params: Record<string, string> } | null {
   const parts = path.split("/").filter(Boolean);
+  let best: { op: Op; params: Record<string, string>; literals: number } | null = null;
   for (const op of OPS) {
     if (op.method !== method) continue;
     const pp = op.path.split("/").filter(Boolean);
     if (pp.length !== parts.length) continue;
     const params: Record<string, string> = {};
     let ok = true;
+    let literals = 0;
     for (let i = 0; i < pp.length; i++) {
       const m = /^\{(\w+)\}$/.exec(pp[i]);
       if (m) params[m[1]] = decodeURIComponent(parts[i]);
       else if (pp[i] !== parts[i]) ok = false;
+      else literals++;
     }
-    if (ok) return { op, params };
+    if (ok && (!best || literals > best.literals)) best = { op, params, literals };
   }
-  return null;
+  return best ? { op: best.op, params: best.params } : null;
 }

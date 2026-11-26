@@ -93,7 +93,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
         />
       </div>
       <p className="mt-2 text-[12px] text-ink-3">
-        {ov.window.inScope.toLocaleString()} in-scope answers from {ov.promptsMeasured} prompts · {ov.window.failed} failed calls excluded · question coverage {fmtPct(b.coverage.pct)} <Fraction f={b.coverage} /> ·{" "}
+        {ov.window.inScope.toLocaleString()} in-scope answers from {ov.promptsMeasured} prompts; {ov.window.failed} failed calls excluded.{b.visibilityDelta == null ? ` No earlier ${rangeDays}-day period to compare yet.` : ""} Question coverage {fmtPct(b.coverage.pct)} <Fraction f={b.coverage} />.{" "}
         <span title={Object.values(METRIC_DEFINITIONS).join("\n")} className="underline decoration-dotted underline-offset-2 cursor-help">
           How these are counted
         </span>
@@ -165,7 +165,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
                     <td className="num tnum">{p.averagePosition != null ? p.averagePosition.toFixed(1) : "n/a"}</td>
                     <td className="num tnum">
                       {p.answerCount}
-                      {p.failed ? <span className="text-neg"> · {p.failed} failed</span> : null}
+                      {p.failed ? <span className="text-neg">, {p.failed} failed</span> : null}
                     </td>
                     <td title={p.statusReason ?? undefined}>
                       <Status tone={p.status === "active" ? "green" : p.status === "degraded" ? "red" : "gray"}>{p.status === "active" ? "Active" : p.status === "degraded" ? "Degraded" : "Pending"}</Status>
@@ -238,7 +238,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
                           <Link href={`${base}?range=${rangeDays}&topic=${encodeURIComponent(t.topic)}`} className="hover:underline underline-offset-4">
                             {t.topic}
                           </Link>
-                          <span className="text-[12px] text-ink-3"> · {t.prompts} prompts</span>
+                          <span className="text-[12px] text-ink-3"> {t.prompts} prompts</span>
                         </td>
                         <td className="num">
                           <Rate f={brand.visibility} />

@@ -28,5 +28,7 @@ export async function GET(req: NextRequest) {
   if (!info.email || !info.email_verified) return fail("Your Google account has no verified email.");
   const user = await findOrCreateUser(info.email, info.name);
   await createSession(user.id);
-  return NextResponse.redirect(appUrl("/"));
+  const next = jar.get("cw_next")?.value;
+  jar.delete("cw_next");
+  return NextResponse.redirect(appUrl(next && next.startsWith("/") && !next.startsWith("//") ? next : "/"));
 }

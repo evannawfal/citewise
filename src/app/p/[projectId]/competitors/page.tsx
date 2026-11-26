@@ -25,7 +25,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
     <>
       <Flash sp={sp} />
       <PageHeader title="Competitors" sub="Compared on the same prompts, engines and period. Changing names or domains re-runs the analyzer on stored answers at no API cost." />
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
         <Panel title="Compared" meta="Last 30 days" pad={false}>
           <div className="overflow-x-auto">
             <table className="data-table">
@@ -49,7 +49,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
                         <Link href={`/p/${projectId}/answers?company=${l.key}`} className={`hover:underline underline-offset-4 ${l.isBrand ? "font-medium" : ""}`}>
                           {l.name}
                         </Link>
-                        {l.isBrand && <span className="text-[12px] text-ink-3"> · you</span>}
+                        {l.isBrand && <span className="text-[12px] text-ink-3"> (you)</span>}
                       </td>
                       <td className="num">
                         <Rate f={l.visibility} />

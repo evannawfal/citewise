@@ -31,7 +31,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader title="Settings" sub={`${project.name} · ${project.domain}`} />
+      <PageHeader title="Settings" sub={`${project.name}, ${project.domain}`} />
       <div className="grid xl:grid-cols-2 gap-4 items-start">
         <Panel title="Brand" meta={`Profile version ${brand.version}`}>
           <form action={A.updateBrandAction.bind(null, projectId)} className="grid gap-3">
@@ -116,8 +116,8 @@ export default async function Settings({ params, searchParams }: { params: Promi
                   <label key={p.id} className="flex items-center gap-2 text-[13px]">
                     <input type="checkbox" name="platforms" value={p.id} defaultChecked={project.platforms.includes(p.id)} className="accent-[#23664c]" />
                     {p.label}
-                    {!project.isDemo && !platformConfigured(p.id) && <span className="text-[12px] text-ink-3">· not connected, skipped</span>}
-                    {p.addon && <span className="text-[12px] text-ink-3">· add-on</span>}
+                    {!project.isDemo && !platformConfigured(p.id) && <span className="text-[12px] text-ink-3">not connected, skipped</span>}
+                    {p.addon && <span className="text-[12px] text-ink-3">add-on</span>}
                   </label>
                 ))}
               </fieldset>
@@ -194,7 +194,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
               {spend.lines.map((l) => (
                 <li key={l.label} className="flex justify-between text-[13px]">
                   <span className="text-ink-2">
-                    {l.label} <span className="text-ink-3 text-[12px]">· {l.calls.toLocaleString()} calls</span>
+                    {l.label} <span className="text-ink-3 text-[12px]">{l.calls.toLocaleString()} calls</span>
                   </span>
                   <span className="font-mono tnum">US${l.usd.toFixed(2)}</span>
                 </li>

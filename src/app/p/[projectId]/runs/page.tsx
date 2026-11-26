@@ -92,7 +92,7 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
                       </td>
                       <td>
                         <Status tone={TONE[r.status]}>
-                          {r.status === "partial" ? `Partial · ${by.failed ?? 0} of ${r.expectedTotal} calls failed` : r.status === "running" ? `Running · ${done}/${r.expectedTotal}` : r.status[0].toUpperCase() + r.status.slice(1)}
+                          {r.status === "partial" ? `Partial: ${by.failed ?? 0} of ${r.expectedTotal} calls failed` : r.status === "running" ? `Running, ${done}/${r.expectedTotal}` : r.status[0].toUpperCase() + r.status.slice(1)}
                         </Status>
                         {err && <div className="text-[11px] text-ink-3 mt-0.5 max-w-[280px] truncate" title={err}>{err}</div>}
                       </td>

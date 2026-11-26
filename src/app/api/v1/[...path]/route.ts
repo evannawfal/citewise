@@ -3,6 +3,8 @@ import { authenticateApiKey } from "@/lib/auth";
 import { OPS, matchOp, toApiError } from "@/lib/api/ops";
 import { apiError, idemFinish, idemGet, idemStart, json, rateLimit } from "@/lib/api/http";
 import { randomHex } from "@/lib/ids";
+import { requireActivePlan } from "@/lib/billing";
+import { openApiSpec } from "@/lib/api/openapi";
 
 async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[] }> }) {
   const requestId = req.headers.get("x-request-id") ?? `req_${randomHex(8)}`;
@@ -10,8 +12,9 @@ async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[]
   const sub = "/" + path.join("/");
 
   if (req.method === "GET" && (sub === "/" || sub === "")) {
-    return json({ routes: OPS.map((o) => ({ method: o.method, path: `/v1${o.path}`, description: o.description })) }, 200, {}, requestId);
+    return json({ routes: OPS.map((o) => ({ method: o.method, path: `/v1${o.path}`, description: o.description })), openapi: "/api/v1/openapi.json" }, 200, {}, requestId);
   }
+  if (req.method === "GET" && sub === "/openapi.json") return json(openApiSpec(), 200, { "access-control-allow-origin": "*" }, requestId);
 
   const matched = matchOp(req.method, sub);
   if (!matched) {
@@ -21,8 +24,9 @@ async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[]
   }
   const { op, params } = matched;
 
-  const auth = await authenticateApiKey(req.headers.get("authorization"));
+  const auth = op.public ? { workspaceId: "", userId: "", keyId: `ip:${req.headers.get("x-forwarded-for") ?? "anon"}`, role: "member" } : await authenticateApiKey(req.headers.get("authorization"));
   if (!auth) return apiError(401, "unauthorized", "Missing or invalid API key. Send Authorization: Bearer sk_...", requestId);
+  if (op.sessionOnly) return apiError(403, "forbidden_for_api_key", "This needs a signed-in person. Do it in Settings, Developer.", requestId);
 
   const write = req.method !== "GET" && req.method !== "HEAD";
   const rl = rateLimit(auth.keyId, write);
@@ -60,14 +64,16 @@ async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[]
   }
 
   try {
+    if (write && !op.public) await requireActivePlan(auth.workspaceId);
     const result = await op.run({ auth, projectHeader: req.headers.get("x-citewise-project") }, parsed.data);
-    const status = req.method === "POST" && /executions|research-requests|visibility-runs$/.test(sub) ? 202 : 200;
+    const status = req.method === "POST" && /executions|research-requests|visibility-runs|plan-batches|plan-requests|suggestions|runs$/.test(sub) ? 202 : 200;
     if (idemKey) idemFinish(`${auth.keyId}:${idemKey}`, status, result);
     return json(result, status, rlHeaders, requestId);
   } catch (e) {
     const err = toApiError(e);
     if (idemKey) idemFinish(`${auth.keyId}:${idemKey}`, err.status, null);
-    return apiError(err.status, err.code, err.message, requestId, err.details, rlHeaders);
+    const extra = err.status === 402 ? { ...rlHeaders } : rlHeaders;
+    return apiError(err.status, err.code, err.message, requestId, err.details, extra);
   }
 }
 

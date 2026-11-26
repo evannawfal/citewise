@@ -2,77 +2,84 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  MessageSquareText,
-  Users,
-  FileText,
-  Link2,
-  Globe,
-  ShieldAlert,
-  ListChecks,
-  PenLine,
-  MessagesSquare,
-  History,
-  Settings,
-  Plug,
-} from "lucide-react";
 
+// Grouped by the job, not by table. Text only: the list is long and dense,
+// and the labels are short enough to scan without icons.
 const GROUPS = [
+  {
+    label: null,
+    items: [{ href: "/chat", label: "Chat" }],
+  },
   {
     label: "Measure",
     items: [
-      { href: "", label: "Overview", icon: LayoutDashboard },
-      { href: "/prompts", label: "Prompts", icon: MessageSquareText },
-      { href: "/competitors", label: "Competitors", icon: Users },
-      { href: "/answers", label: "Answers", icon: FileText },
-      { href: "/sources", label: "Sources", icon: Link2 },
-      { href: "/pages", label: "Pages", icon: Globe },
-      { href: "/accuracy", label: "Accuracy", icon: ShieldAlert },
+      { href: "", label: "Overview" },
+      { href: "/prompts", label: "Prompts" },
+      { href: "/competitors", label: "Competitors" },
+      { href: "/answers", label: "Answers" },
+      { href: "/sources", label: "Sources" },
+      { href: "/pages", label: "Pages" },
+      { href: "/accuracy", label: "Accuracy" },
+      { href: "/search", label: "Search Console" },
     ],
   },
   {
     label: "Act",
     items: [
-      { href: "/plan", label: "Plan", icon: ListChecks },
-      { href: "/content", label: "Content", icon: PenLine },
-      { href: "/ask", label: "Ask", icon: MessagesSquare },
+      { href: "/plan", label: "Plan" },
+      { href: "/research", label: "Research" },
+      { href: "/content", label: "Content" },
+      { href: "/workflows", label: "Workflows" },
+    ],
+  },
+  {
+    label: "Reach",
+    items: [
+      { href: "/outreach", label: "Outreach" },
+      { href: "/social", label: "Social" },
     ],
   },
   {
     label: "Project",
     items: [
-      { href: "/runs", label: "Scans", icon: History },
-      { href: "/integrations", label: "Integrations", icon: Plug },
-      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/runs", label: "Scans" },
+      { href: "/integrations", label: "Integrations" },
+      { href: "/settings", label: "Settings" },
+    ],
+  },
+  {
+    label: "Workspace",
+    items: [
+      { href: "/team", label: "Team" },
+      { href: "/billing", label: "Billing and usage" },
+      { href: "/notifications", label: "Notifications" },
+      { href: "/developer", label: "Developer" },
     ],
   },
 ];
+
+const isActive = (path: string, base: string, href: string) => (href === "" ? path === base : path === base + href || path.startsWith(base + href + "/"));
 
 export function Nav({ projectId, counts }: { projectId: string; counts: Record<string, number> }) {
   const path = usePathname();
   const base = `/p/${projectId}`;
   return (
-    <nav className="flex flex-col gap-6" aria-label="Project">
-      {GROUPS.map((g) => (
-        <div key={g.label}>
-          <p className="px-2 mb-2 text-[12px] text-ink-3">{g.label}</p>
-          <ul className="flex flex-col gap-0.5">
+    <nav className="flex flex-col gap-5" aria-label="Project">
+      {GROUPS.map((g, gi) => (
+        <div key={g.label ?? gi}>
+          {g.label && <p className="px-2 mb-1 text-[12px] text-ink-3">{g.label}</p>}
+          <ul className="flex flex-col gap-px">
             {g.items.map((it) => {
               const href = base + it.href;
-              const active = it.href === "" ? path === base : path.startsWith(href);
-              const Icon = it.icon;
+              const active = isActive(path, base, it.href);
               const count = counts[it.href];
               return (
                 <li key={it.href}>
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-2.5 h-8 px-2 rounded-[8px] text-[13px] transition-colors duration-150 ${
-                      active ? "bg-card border border-line shadow-[0_1px_2px_rgba(0,0,0,0.04)] text-ink font-medium" : "text-ink-2 hover:bg-raised hover:text-ink border border-transparent"
-                    }`}
+                    className={`flex items-center h-[30px] px-2 rounded-[7px] text-[13px] transition-colors duration-150 ${active ? "bg-card text-ink font-medium shadow-[inset_0_0_0_1px_rgb(23_23_23/0.08)]" : "text-ink-2 hover:bg-[#ececed] hover:text-ink"}`}
                   >
-                    <Icon className="size-4 shrink-0" strokeWidth={1.5} aria-hidden />
                     <span className="truncate">{it.label}</span>
                     {count ? <span className="ml-auto font-mono text-[11px] text-ink-3 tnum">{count}</span> : null}
                   </Link>
@@ -94,11 +101,10 @@ export function MobileNav({ projectId }: { projectId: string }) {
     <nav aria-label="Project" className="lg:hidden border-b border-line bg-card overflow-x-auto">
       <ul className="flex gap-1 px-4 py-2 w-max">
         {GROUPS.flatMap((g) => g.items).map((it) => {
-          const href = base + it.href;
-          const active = it.href === "" ? path === base : path.startsWith(href);
+          const active = isActive(path, base, it.href);
           return (
             <li key={it.href}>
-              <Link href={href} aria-current={active ? "page" : undefined} className={`h-8 px-2.5 rounded-[8px] text-[13px] inline-flex items-center whitespace-nowrap ${active ? "bg-raised text-ink font-medium" : "text-ink-2"}`}>
+              <Link href={base + it.href} aria-current={active ? "page" : undefined} className={`h-8 px-2.5 rounded-[8px] text-[13px] inline-flex items-center whitespace-nowrap ${active ? "bg-raised text-ink font-medium" : "text-ink-2"}`}>
                 {it.label}
               </Link>
             </li>

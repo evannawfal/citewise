@@ -59,7 +59,7 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
         actions={
           <form action={researchAgainAction.bind(null, projectId)}>
             <SubmitButton disabled={!rs.canRun} title={!rs.hasScan ? "Needs one finished scan" : running ? "Research is running" : undefined} pendingText="Starting">
-              {running ? "Research running" : rs.cost ? `Research again · ${rs.cost} credits` : "Run research"}
+              {running ? "Research running" : rs.cost ? `Research again, ${rs.cost} credits` : "Run research"}
             </SubmitButton>
           </form>
         }
@@ -88,7 +88,7 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
         </Panel>
       )}
 
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_300px] gap-4 items-start">
         <Panel pad={false}>
           {rows.length ? (
             <ul className="divide-y divide-line">
@@ -113,21 +113,22 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Tag>{KIND_LABEL[a.kind]}</Tag>
                         <span className={cx("text-[12px]", a.impact === "high" ? "text-ink" : "text-ink-3")}>{a.impact[0].toUpperCase() + a.impact.slice(1)} impact</span>
-                        <span className="text-[12px] text-ink-3">· {a.effort} effort</span>
+                        <span className="text-[12px] text-ink-3">{a.effort} effort</span>
                         <Status tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Status>
-                        {a.owner && <span className="text-[12px] text-ink-3">· {a.owner}</span>}
-                        {a.rankOverride && <span className="text-[12px] text-ink-3">· rank set by hand</span>}
+                        {a.threadState && <span className="text-[12px] text-ink-3">Thread {a.threadState === "open" ? "open" : a.threadState === "answered" ? "already answered by your team" : "closed"}</span>}
+                        {a.owner && <span className="text-[12px] text-ink-3">Owner {a.owner}</span>}
+                        {a.rankOverride && <span className="text-[12px] text-ink-3">Rank set by hand</span>}
                       </div>
                     </div>
                     <div className="flex gap-2 md:justify-end">
                       {a.status === "suggested" && (
                         <>
                           <form action={executeActionAction.bind(null, projectId, a.id, "agent")}>
-                            <SubmitButton size="sm" variant="primary" disabled={!llmAvailable()} title={llmAvailable() ? undefined : "Needs an analysis model"} pendingText="Starting">
+                            <SubmitButton size="sm" disabled={!llmAvailable()} title={llmAvailable() ? undefined : "Needs an analysis model"} pendingText="Starting">
                               Have Citewise do it
                             </SubmitButton>
                           </form>
-                          <CopyButton size="sm" text={ap} label="Copy prompt" />
+                          <CopyButton size="sm" variant="ghost" text={ap} label="Copy prompt" />
                         </>
                       )}
                       {a.status !== "suggested" && (
@@ -159,6 +160,9 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                     <li key={n}>{n}</li>
                   ))}
                 </ul>
+                <Link href={`/p/${projectId}/research`} className="text-[12px] text-ink-2 underline underline-offset-2 hover:text-ink">
+                  What each research agent found
+                </Link>
                 {project.focus && <p className="text-[12px] text-ink-2">Focus: {project.focus}</p>}
               </div>
             ) : (
@@ -172,6 +176,9 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
               </li>
               <li>
                 <span className="text-ink">Copy prompt</span> hands the task to Claude, Cursor or ChatGPT, with a link that reports it done.
+              </li>
+              <li>
+                <span className="text-ink">Send to the agent</span> on the action page has the Citewise agent work through it in a chat you can follow and stop.
               </li>
               <li>
                 <span className="text-ink">Mark done</span> on the action page checks the page once, then later scans show what changed.

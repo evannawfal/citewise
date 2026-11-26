@@ -44,6 +44,9 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   return NextResponse.json(body, { status, headers: { "x-request-id": requestId, ...headers } });
 }
 
+const RESOLVE: Record<string, string> = { insufficient_credits: "/w/billing#credits", plan_inactive: "/w/billing#plan" };
+
 export function apiError(status: number, code: string, error: string, requestId: string, details?: unknown, headers: Record<string, string> = {}) {
-  return json({ error, code, requestId, ...(details ? { details } : {}) }, status, headers, requestId);
+  const base = (process.env.APP_URL ?? "").replace(/\/$/, "");
+  return json({ error, code, requestId, docs: `${base}/docs/api#errors`, ...(RESOLVE[code] ? { resolveUrl: base + RESOLVE[code] } : {}), ...(details ? { details } : {}) }, status, headers, requestId);
 }

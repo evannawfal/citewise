@@ -4,7 +4,7 @@ import { GeistMono } from "geist/font/mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Citewise", template: "%s · Citewise" },
+  title: { default: "Citewise", template: "%s - Citewise" },
   description: "See how AI assistants answer your buyers' questions, and what to change.",
 };
 

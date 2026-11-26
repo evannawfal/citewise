@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-/* Citewise: an evidence desk. Quiet graphite chrome; one moss accent used
-   for the primary action, selection and the number that matters. */
+/* Graphite chrome; the moss accent marks the primary action, the selection
+   and the brand's own line in charts. */
 
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
@@ -150,6 +150,10 @@ h1, h2, h3 {
 .md code { font-family: var(--font-mono); font-size: 12px; background: var(--color-raised); padding: 1px 4px; border-radius: 4px; }
 .md a { color: var(--color-accent-ink); text-decoration: underline; text-underline-offset: 2px; }
 .md strong { font-weight: 600; }
+.md .md-table { overflow-x: auto; margin: 12px 0; }
+.md table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.md th { text-align: left; font-weight: 500; color: var(--color-ink-3); font-size: 12px; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--color-line); white-space: nowrap; }
+.md td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--color-line); vertical-align: top; }
 .md .verify { background: var(--color-warn-soft); color: var(--color-warn); border-radius: 4px; padding: 0 4px; font-size: 12px; }
 
 @media (prefers-reduced-motion: reduce) {

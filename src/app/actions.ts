@@ -13,8 +13,11 @@ export async function signInWithEmail(_: unknown, fd: FormData) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email address." };
   const user = await findOrCreateUser(email, String(fd.get("name") ?? "") || null);
   await createSession(user.id);
-  redirect("/");
+  redirect(safeNext(String(fd.get("next") ?? "")));
 }
+
+// Only paths on this site: "//host" and full URLs would leave it
+const safeNext = (n: string) => (n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/");
 
 export async function signOut() {
   await destroySession();

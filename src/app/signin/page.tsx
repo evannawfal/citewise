@@ -5,9 +5,10 @@ import { EmailSignIn } from "./email-form";
 
 export const metadata = { title: "Sign in" };
 
-export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await getSession()) redirect("/");
-  const { error } = await searchParams;
+export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
+  const { error, next: rawNext } = await searchParams;
+  const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : undefined;
+  if (await getSession()) redirect(next ?? "/");
   return (
     <main className="min-h-dvh grid lg:grid-cols-[1fr_1.1fr]">
       <section className="flex flex-col justify-between p-8 lg:p-12">
@@ -18,11 +19,11 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           {error && <p className="mt-4 text-[13px] text-neg">{error}</p>}
           <div className="mt-8 grid gap-3">
             {googleConfigured() && (
-              <a href="/api/auth/google" className="h-10 rounded-[8px] border border-line-strong bg-card hover:bg-raised flex items-center justify-center gap-2 text-[14px] font-medium transition-colors">
+              <a href={`/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="h-10 rounded-[8px] border border-line-strong bg-card hover:bg-raised flex items-center justify-center gap-2 text-[14px] font-medium transition-colors">
                 Continue with Google
               </a>
             )}
-            {emailSignInAllowed() && <EmailSignIn showDivider={googleConfigured()} gated={!!process.env.SITE_PASSWORD} />}
+            {emailSignInAllowed() && <EmailSignIn showDivider={googleConfigured()} gated={!!process.env.SITE_PASSWORD} next={next} />}
             {!googleConfigured() && !emailSignInAllowed() && <p className="text-[13px] text-ink-2">Sign-in is not configured. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET.</p>}
           </div>
         </div>
@@ -31,7 +32,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
       <aside className="hidden lg:flex items-center justify-center bg-[#f2f2f0] border-l border-line p-12">
         <figure className="max-w-[520px] w-full bg-card border border-line rounded-[14px] shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-6">
           <figcaption className="flex items-center justify-between text-[12px] text-ink-3">
-            <span>ChatGPT · &ldquo;best invoicing software for freelancers&rdquo;</span>
+            <span>ChatGPT: &quot;best invoicing software for freelancers&quot;</span>
             <span className="font-mono">Nov 21, 14:02 UTC</span>
           </figcaption>
           <p className="answer-prose mt-4">

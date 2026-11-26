@@ -14,6 +14,7 @@ import { Notice, PageHeader, Panel, Status, Tag, fmtDate, inputClass, fmtPct } f
 import { AutoRefresh, CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
 import * as A from "../../actions";
+import * as A2 from "../../actions2";
 
 export const metadata = { title: "Action" };
 
@@ -85,13 +86,13 @@ export default async function ActionDetail({ params, searchParams }: { params: P
             <Tag>{PROBLEM_LABEL[a.problem]}</Tag>
             <Status tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Status>
             <span className="text-ink-3">
-              {a.impact} impact · {a.effort} effort · score {a.score}
+              {a.impact} impact, {a.effort} effort, score {a.score}
             </span>
           </span>
         }
       />
 
-      <div className="grid xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
+      <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_360px] gap-4 items-start">
         <div className="grid gap-4 min-w-0">
           <Panel title="Why">
             <p className="text-[14px] leading-[22px]">{a.why}</p>
@@ -120,7 +121,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
           ))}
 
           {change && (
-            <Panel title={change.filePath ? `Code change · ${change.filePath}` : "Change specification"} meta={change.status === "in_review" ? "Pull request open" : change.status} pad={false}>
+            <Panel title={change.filePath ? `Code change: ${change.filePath}` : "Change specification"} meta={change.status === "in_review" ? "Pull request open" : change.status} pad={false}>
               <div className="p-4 grid gap-3">
                 {change.status === "preparing" && <p className="text-[13px] text-ink-2">Finding the file and writing the edit.</p>}
                 {change.status === "failed" && <Notice tone="error">{change.failureMessage} You can copy the prompt into your own agent instead.</Notice>}
@@ -164,7 +165,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                   {change.filePath && (
                     <form action={A.openPrAction.bind(null, projectId, a.id, change.id)}>
                       <SubmitButton variant="primary" pendingText="Opening">
-                        Make PR · {CREDIT_COSTS.make_pr} credits
+                        Make PR, {CREDIT_COSTS.make_pr} credits
                       </SubmitButton>
                     </form>
                   )}
@@ -183,13 +184,13 @@ export default async function ActionDetail({ params, searchParams }: { params: P
             </Panel>
           )}
 
-          <Panel title="Evidence" meta={`${evidence.length} answers${a.evidence.urls.length ? ` · ${a.evidence.urls.length} pages` : ""}`} pad={false}>
+          <Panel title="Evidence" meta={`${evidence.length} answers${a.evidence.urls.length ? `, ${a.evidence.urls.length} pages` : ""}`} pad={false}>
             {evidence.length > 0 && (
               <ul className="divide-y divide-line">
                 {evidence.map((e) => (
                   <li key={e.id} className="px-4 py-2 flex items-baseline justify-between gap-3">
                     <Link href={`/p/${projectId}/answers/${e.id}`} className="text-[13px] truncate hover:underline underline-offset-4">
-                      {platformInfo(e.platform).short}: &ldquo;{e.prompt}&rdquo;
+                      {platformInfo(e.platform).short}: &quot;{e.prompt}&quot;
                     </Link>
                     <span className="text-[12px] text-ink-3 shrink-0 tnum">{fmtDate(e.observedAt)}</span>
                   </li>
@@ -244,12 +245,12 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                     <>
                       <form action={A.executeActionAction.bind(null, projectId, a.id, "agent")}>
                         <SubmitButton variant="primary" className="w-full" disabled={!llmAvailable()} pendingText="Starting">
-                          Have Citewise write it · ~{CREDIT_COSTS.article_agent} credits
+                          Have Citewise write it, about {CREDIT_COSTS.article_agent} credits
                         </SubmitButton>
                       </form>
                       <form action={A.executeActionAction.bind(null, projectId, a.id, "one_shot")}>
                         <SubmitButton className="w-full" disabled={!llmAvailable()} pendingText="Starting">
-                          Quick draft · ~{CREDIT_COSTS.article_quick} credits
+                          Quick draft, about {CREDIT_COSTS.article_quick} credits
                         </SubmitButton>
                       </form>
                     </>
@@ -264,11 +265,21 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                   {(a.kind === "outreach" || a.kind === "community") && !a.draft && a.status === "suggested" && (
                     <form action={A.executeActionAction.bind(null, projectId, a.id, "agent")}>
                       <SubmitButton variant="primary" className="w-full" disabled={!llmAvailable()} pendingText="Starting">
-                        Draft the {a.kind === "community" ? "reply" : "pitch"} · {CREDIT_COSTS.pitch_draft} credits
+                        Draft the {a.kind === "community" ? "reply" : "pitch"}, {CREDIT_COSTS.pitch_draft} credits
                       </SubmitButton>
                     </form>
                   )}
-                  <CopyButton text={agentPrompt} label="Copy prompt for your agent" />
+                  <form action={A2.sendActionToAgent.bind(null, projectId, a.id)}>
+                    <SubmitButton className="w-full" disabled={!llmAvailable()} pendingText="Starting">
+                      Send to the Citewise agent
+                    </SubmitButton>
+                  </form>
+                  {a.kind === "outreach" && (
+                    <Link href={`/p/${projectId}/outreach/campaigns?action=${a.id}`} className="h-8 px-3 rounded-[8px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised">
+                      Start an email campaign
+                    </Link>
+                  )}
+                  <CopyButton text={agentPrompt} label="Copy prompt for your agent" variant="ghost" />
                 </>
               )}
               {a.status === "suggested" && (

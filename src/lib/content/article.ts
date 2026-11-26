@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getDb, schema as s } from "@/db";
 import type { ArticlePlan } from "@/db/schema";
 import { id, slugify } from "@/lib/ids";
+void id;
 import { llmJson, llmText } from "@/lib/llm";
 import { loadProjectContext } from "@/lib/data/context";
 import * as credits from "@/lib/credits";
@@ -130,23 +131,20 @@ export async function writeArticle(contentId: string, opts: { mode: "agent" | "o
     }
     // The title lives in front matter; drop a leading H1 if the model added one
     body = body.trim().replace(/^#\s+[^\n]*\n+/, "");
-    const slug = slugify(plan.title);
-    const revId = id("rev");
     const articlePlan: ArticlePlan = { title: plan.title, angle: plan.angle, audience: plan.audience, outline: plan.outline, sources: plan.sources, claimsToCheck: plan.claimsToCheck };
-    await db.insert(s.contentRevisions).values({
-      id: revId,
-      contentId: c.id,
-      source: "jam",
-      instruction: opts.instruction ?? null,
-      plan: articlePlan,
-      frontmatter: { title: plan.title, description: plan.description, slug, date: new Date().toISOString().slice(0, 10) },
-      bodyMarkdown: body.trim(),
-    });
-    await db.update(s.content).set({ title: plan.title, slug, state: "draft", currentRevisionId: revId, error: null, updatedAt: new Date() }).where(eq(s.content.id, c.id));
+    const { storeRevision } = await import("./opportunities");
+    await storeRevision(
+      c.id,
+      { title: plan.title, metaDescription: plan.description.slice(0, 160), slug: slugify(plan.title), keywords: [], bodyMarkdown: body.trim() },
+      "jam",
+      { instruction: opts.instruction ?? null, plan: articlePlan, sources: (action?.evidence.urls ?? []).slice(0, 12).map((url) => ({ url })) },
+    );
+    if (action) await db.update(s.actions).set({ claimKind: null, claimedBy: null, claimExpiresAt: null }).where(eq(s.actions.id, action.id));
     await credits.charge(ctx.project.workspaceId, cost, opts.mode === "agent" ? "Article, researched and written" : "Article, quick draft", c.id);
     if (action) await db.insert(s.actionEvents).values({ id: id("aev"), actionId: action.id, kind: "drafted", actor: "jam", note: `Draft "${plan.title}" ready for review` });
     await notify({ workspaceId: ctx.project.workspaceId, projectId: ctx.project.id, category: "action_required", eventType: "geo.content.drafted", title: "A draft is ready", message: plan.title, href: `/p/${ctx.project.id}/content/${c.id}` });
   } catch (e) {
+    if (action) await db.update(s.actions).set({ claimKind: null, claimedBy: null, claimExpiresAt: null, creationFailure: { code: (e as Error).name === "InsufficientCreditsError" ? "insufficient_credits" : "failed", message: (e as Error).message.slice(0, 300), at: new Date().toISOString() } }).where(eq(s.actions.id, action.id));
     await db.update(s.content).set({ state: c.currentRevisionId ? "draft" : "failed", error: (e as Error).message.slice(0, 500), updatedAt: new Date() }).where(eq(s.content.id, c.id));
     throw e;
   }

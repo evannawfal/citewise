@@ -61,10 +61,21 @@ In development, the worker loads once at startup, so restart `npm run dev` after
 | "Finds what AI gets wrong about you" | Claims checked against your brand facts, reviewed by a person | Accuracy |
 | **Research**: reads answers, opens cited pages, audits the site, ranks the work | Question gaps, low rank, rival pages cited instead, engine gaps, outreach and community targets, wrong claims; robots.txt for AI crawlers, sitemap, llms.txt, JSON-LD, no-JS readability, canonical, speed | Plan, `src/lib/research` |
 | **Actions**: New page, Page edit, Technical, Outreach, Community; Have Jam do it, Copy prompt, Mark done, verified/unverified, measured after shipping | Same statuses and flow. Researched article pipeline (outline, draft, critique, revision), code changes as diffs, pull requests, pitch and reply drafts, before/after on the same prompts | Plan, Content |
-| Ask, then act | Questions answered only from stored answers, with links, and "Add to plan" | Ask |
-| GitHub PRs, Markdown | Branch per change, never pushes to the base branch; Markdown download | Integrations, `src/lib/github.ts` |
-| REST API, MCP server, webhooks, Slack | `/api/v1/*` (40 operations), `/api/mcp` (same 40 as MCP tools), signed webhooks, Slack incoming webhooks | Integrations |
-| Credits | Ledger with Jam-like prices; scans never use credits; work is charged only when saved | Settings |
+| Chat agent with tools, from the app or Slack, Discord, Telegram, WhatsApp, email | Durable background agent over ~100 API tools plus charts, files and web search; fast path for read-only questions; Stop between tool calls | Chat, `src/lib/chat`, `src/lib/channels` |
+| Five research agents | New pages, page edits, technical, outreach, community (with thread state), one ranking | Research, `src/lib/research` |
+| Opportunities, briefs, claims for outside agents; Plan now | Lease-based claims, brief, five-field submission, linter findings | Content, `src/lib/content/opportunities.ts` |
+| Articles with prose linter and structured data; destinations, scheduled and automatic publishing | Blocking and advisory findings; JSON-LD; GitHub and Webflow deliveries tracked to merge | Content, `src/lib/content` |
+| Workflows: builder, recipes, schedules, approvals, resume, GEO progression loop | Step chain with checkpoints and retries; designer with clarifying questions | Workflows, `src/lib/workflows` |
+| Outreach: contacts, CSV, lead lookup, verification gate, Gmail inboxes, warm-up, send windows, inbox | Hunter and Apollo; scheduler across inboxes and timezones; replies stop follow-ups | Outreach, `src/lib/outreach` |
+| Social monitoring, creators, trends | Reddit, Hacker News, YouTube, X, vendor for the rest; ranked by AI citations and intent | Social, `src/lib/social` |
+| Search Console | 28-day queries matched to prompts; feeds prompt research | Search Console, `src/lib/gsc.ts` |
+| Researched prompt suggestions | Mined from search queries, People Also Ask and threads, deduplicated | Prompts, `src/lib/services/suggestions.ts` |
+| GitHub PRs, Markdown, Webflow | Branch per change, never pushes to the base branch | Integrations, `src/lib/github.ts` |
+| REST API, MCP server (OAuth or key), agent connect, webhooks, notification rules | 132 operations, OpenAPI, playground; OAuth 2.1 with PKCE; batching and quiet hours | Developer, Notifications |
+| Teams, workspaces, billing, credits, usage | Invites, roles, transfer; Stripe Checkout; plan and bought credit buckets with holds | Team, Billing and usage |
+| UGC slideshows | Carousel scripts rendered as 1080x1350 images | Content |
+
+The full comparison, including how each hard part works and what was tested, is in [docs/jam-gap-analysis.md](docs/jam-gap-analysis.md).
 
 ### Answer engines
 
@@ -98,17 +109,11 @@ An engine without credentials is skipped and shown as "not connected". It is nev
 
 ## Not built
 
-These are outside the GEO core, or need accounts this build doesn't have:
+- iMessage (no public API; needs a relay such as BlueBubbles)
+- PDF and DOCX files from the chat agent (CSV, Markdown, HTML and JSON only)
+- A Python sandbox for the agent when it runs on Claude (OpenAI gets code interpreter)
 
-- Jam's outreach suite (email sending, inboxes, lead finding, LinkedIn and social search, UGC slideshows, workflow builder)
-- Chatting with the agent from Slack, Discord or iMessage (only notifications go to Slack)
-- Google Search Console data
-- Webflow publishing
-- Stripe billing (the plan sets limits only)
-- Team invites and roles UI
-- OAuth sign-in for MCP clients (API keys only)
-- A GitHub App (a fine-grained token is used instead)
-- Scheduled auto-publishing
+Everything that needs an outside account (Stripe, Google, Slack, Discord, Telegram, WhatsApp, Resend, Hunter, Apollo, YouTube, X, Webflow, a social data vendor) is built and reads its keys from the environment; see `.env.example`. None of those have been run against the live service yet.
 
 ## Layout
 

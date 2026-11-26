@@ -15,7 +15,7 @@ export function Flow({ engines, modelAvailable }: { engines: Engine[]; modelAvai
   const [state, suggest] = useActionState<SuggestState, FormData>(suggestProjectSetup, null);
   if (state?.suggestion) return <Review key={state.domain} state={state} engines={engines} />;
   return (
-    <div className="grid lg:grid-cols-[1fr_300px] gap-10">
+    <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[1fr_300px] gap-10">
       <form action={suggest} className="grid gap-5 max-w-[520px]">
         <div>
           <p className="text-[12px] text-ink-3">Step 1 of 2</p>
@@ -130,7 +130,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
   return (
     <div className="grid gap-8">
       <div>
-        <p className="text-[12px] text-ink-3">Step 2 of 2 · {state.domain}</p>
+        <p className="text-[12px] text-ink-3">Step 2 of 2: {state.domain}</p>
         <h1 className="text-[24px] leading-[30px] font-medium mt-1">Review what we will track</h1>
         {state.note && <p className="text-[13px] text-warn mt-2">{state.note}</p>}
       </div>

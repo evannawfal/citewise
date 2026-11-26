@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useFormStatus } from "react-dom";
 import { useRouter } from "next/navigation";
-import { Check, Copy, Loader2 } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 
 const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join(" ");
 
@@ -25,7 +25,9 @@ export function SubmitButton({
   name,
   value,
   confirm,
+  formAction,
 }: {
+  formAction?: (fd: FormData) => void | Promise<void>;
   children: ReactNode;
   pendingText?: string;
   variant?: keyof typeof variants;
@@ -44,6 +46,7 @@ export function SubmitButton({
       name={name}
       value={value}
       title={title}
+      formAction={formAction}
       disabled={disabled || pending}
       aria-busy={pending}
       onClick={(e) => {
@@ -78,7 +81,7 @@ export function CopyButton({ text, label = "Copy", size = "md", variant = "secon
         variants[variant],
       )}
     >
-      {done ? <Check className="size-3.5" strokeWidth={1.5} /> : <Copy className="size-3.5" strokeWidth={1.5} />}
+      {done && <Check className="size-3.5" strokeWidth={1.5} aria-hidden />}
       {done ? "Copied" : label}
     </button>
   );

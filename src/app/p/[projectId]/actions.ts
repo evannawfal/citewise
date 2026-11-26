@@ -12,7 +12,6 @@ import { addPrompts, archiveTopic, editPrompt, setPromptStatus } from "@/lib/ser
 import { setCompetitor, updateBrand } from "@/lib/services/projects";
 import { startResearch } from "@/lib/research";
 import * as ex from "@/lib/actions/execute";
-import { ask, addAskSuggestionToPlan } from "@/lib/services/ask";
 import { enqueue } from "@/lib/jobs/queue";
 import { id, randomHex } from "@/lib/ids";
 import { isPublicHttpsUrl, notify } from "@/lib/notify";
@@ -307,10 +306,11 @@ export async function saveRevisionAction(pid: string, contentId: string, fd: For
     const [c] = await db.select().from(s.content).where(and(eq(s.content.id, contentId), eq(s.content.projectId, pid)));
     if (!c) throw new Error("Not found");
     const [prev] = c.currentRevisionId ? await db.select().from(s.contentRevisions).where(eq(s.contentRevisions.id, c.currentRevisionId)) : [];
-    const rid = id("rev");
-    await db.insert(s.contentRevisions).values({ id: rid, contentId, source: "user", frontmatter: prev?.frontmatter ?? {}, plan: prev?.plan ?? null, bodyMarkdown: str(fd, "body") });
-    await db.update(s.content).set({ currentRevisionId: rid, title: str(fd, "title") || c.title, state: c.state === "discarded" ? "draft" : c.state, updatedAt: new Date() }).where(eq(s.content.id, contentId));
-  }, "Saved as a new revision.");
+    const { storeRevision } = await import("@/lib/content/opportunities");
+    const r = await storeRevision(contentId, { title: str(fd, "title") || c.title, metaDescription: str(fd, "description") || prev?.frontmatter.description || null, slug: c.slug, keywords: [], bodyMarkdown: str(fd, "body") }, "user", { plan: prev?.plan ?? null, sources: prev?.sources ?? [] });
+    if (c.state === "published") await db.update(s.content).set({ state: "published" }).where(eq(s.content.id, contentId));
+    return r;
+  }, (r) => (r.needsReview ? "Saved. The linter found something to fix before publishing." : "Saved as a new revision."));
 }
 
 export async function contentStateAction(pid: string, contentId: string, state: "discarded" | "draft" | "published", fd?: FormData) {
@@ -323,17 +323,6 @@ export async function contentStateAction(pid: string, contentId: string, state: 
   });
 }
 
-// --- Ask -------------------------------------------------------------------
-export async function askAction(pid: string, fd: FormData) {
-  const { session } = await requireProject(pid);
-  const q = str(fd, "q");
-  if (!q) done(pid, "/ask");
-  return guard(pid, "/ask", () => ask(pid, session.userId, q));
-}
-
-export async function askToPlanAction(pid: string, messageId: string) {
-  return guard(pid, "/ask", () => addAskSuggestionToPlan(pid, messageId), "Added to the plan.");
-}
 
 // --- Integrations ----------------------------------------------------------
 export async function saveGithubAction(pid: string, fd: FormData) {

@@ -1,13 +1,14 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { REAL_PLATFORMS, platformConfigured } from "@/lib/platforms";
-import { appUrl } from "@/lib/notify";
 import { llmModelName, llmProvider } from "@/lib/llm";
-import { Notice, PageHeader, Panel, Status, Tag, fmtAgo, inputClass, selectClass } from "@/components/ui";
+import { PageHeader, Panel, Status, Tag, fmtAgo, inputClass, selectClass } from "@/components/ui";
 import { CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
 import * as A from "../actions";
+import * as A2 from "../actions2";
+import Link from "next/link";
 
 export const metadata = { title: "Integrations" };
 
@@ -24,31 +25,17 @@ export default async function Integrations({ params, searchParams }: { params: P
   const sp = await searchParams;
   const { session } = await requireProject(projectId);
   const db = await getDb();
-  const [[gh], hooks, keys] = await Promise.all([
+  const [[gh], hooks, dests] = await Promise.all([
     db.select().from(s.destinations).where(and(eq(s.destinations.projectId, projectId), eq(s.destinations.platform, "github"))),
     db.select().from(s.webhooks).where(eq(s.webhooks.workspaceId, session.workspaceId)).orderBy(s.webhooks.createdAt),
-    db.select().from(s.apiKeys).where(and(eq(s.apiKeys.workspaceId, session.workspaceId), isNull(s.apiKeys.revokedAt))).orderBy(desc(s.apiKeys.createdAt)),
+    db.select().from(s.destinations).where(eq(s.destinations.projectId, projectId)).orderBy(s.destinations.createdAt),
   ]);
-  const mcpUrl = appUrl("/api/mcp");
-  const apiUrl = appUrl("/api/v1");
   const provider = llmProvider();
 
   return (
     <>
       <Flash sp={sp} />
       <PageHeader title="Integrations" sub="Where answers come from, where work is delivered, and how your own agents and tools reach Citewise." />
-      {sp.newKey && (
-        <div className="mb-4">
-          <Notice tone="warn">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>
-                New API key, shown once: <code className="font-mono text-[12px] break-all">{sp.newKey}</code>
-              </span>
-              <CopyButton text={sp.newKey} size="sm" label="Copy key" />
-            </div>
-          </Notice>
-        </div>
-      )}
 
       <div className="grid xl:grid-cols-2 gap-4 items-start">
         <Panel title="Answer engines" meta="Configured on the server" pad={false}>
@@ -60,7 +47,7 @@ export default async function Integrations({ params, searchParams }: { params: P
                     {p.label} {p.addon && <Tag>Add-on</Tag>}
                     <div className="text-[12px] text-ink-3">{p.method}</div>
                   </td>
-                  <td className="whitespace-nowrap">{platformConfigured(p.id) ? <Status tone="green">Connected</Status> : <span className="text-[12px] text-ink-3 font-mono">{p.requires}</span>}</td>
+                  <td>{platformConfigured(p.id) ? <Status tone="green">Connected</Status> : <span className="text-[12px] text-ink-3 font-mono break-all">{p.requires}</span>}</td>
                 </tr>
               ))}
               <tr>
@@ -68,7 +55,7 @@ export default async function Integrations({ params, searchParams }: { params: P
                   Analysis model
                   <div className="text-[12px] text-ink-3">Labels stance, writes research, drafts and Ask replies. Separate from the engines measured.</div>
                 </td>
-                <td className="whitespace-nowrap">{provider ? <Status tone="green">{llmModelName()}</Status> : <span className="text-[12px] text-ink-3 font-mono">OPENAI_API_KEY</span>}</td>
+                <td>{provider ? <Status tone="green">{llmModelName()}</Status> : <span className="text-[12px] text-ink-3 font-mono">OPENAI_API_KEY</span>}</td>
               </tr>
             </tbody>
           </table>
@@ -113,11 +100,11 @@ export default async function Integrations({ params, searchParams }: { params: P
                       {h.name} <Tag>{h.kind === "slack" ? "Slack" : "Signed webhook"}</Tag> {!h.enabled && <Tag>Off</Tag>}
                     </p>
                     <p className="text-[12px] text-ink-3 truncate">
-                      {h.url.replace(/(hooks\.slack\.com\/services\/[^/]+\/)[^/]+\/.+/, "$1…")} · {h.lastDeliveredAt ? `last ${h.lastStatus} ${fmtAgo(h.lastDeliveredAt)}` : "no deliveries yet"}
+                      {h.url.replace(/(hooks\.slack\.com\/services\/[^/]+\/)[^/]+\/.+/, "$1...")}, {h.lastDeliveredAt ? `last ${h.lastStatus} ${fmtAgo(h.lastDeliveredAt)}` : "no deliveries yet"}
                     </p>
                     {h.kind === "custom" && (
                       <p className="text-[12px] text-ink-3 mt-0.5">
-                        Signing secret: <code className="font-mono">{h.signingSecret.slice(0, 12)}…</code> <CopyButton text={h.signingSecret} size="sm" variant="ghost" label="Copy" />
+                        Signing secret: <code className="font-mono">{h.signingSecret.slice(0, 12)}...</code> <CopyButton text={h.signingSecret} size="sm" variant="ghost" label="Copy" />
                       </p>
                     )}
                   </div>
@@ -144,7 +131,7 @@ export default async function Integrations({ params, searchParams }: { params: P
                 <option value="slack">Slack</option>
                 <option value="custom">Webhook</option>
               </select>
-              <input name="url" required placeholder="https://hooks.slack.com/services/…" className={inputClass} aria-label="URL" />
+              <input name="url" required placeholder="https://hooks.slack.com/services/..." className={inputClass} aria-label="URL" />
             </div>
             <input name="name" placeholder="Name (optional)" className={inputClass} />
             <fieldset className="flex flex-wrap gap-x-4 gap-y-1">
@@ -157,55 +144,67 @@ export default async function Integrations({ params, searchParams }: { params: P
               ))}
             </fieldset>
             <div className="flex justify-between items-center gap-2">
-              <span className="text-[12px] text-ink-3">Webhooks are signed: x-citewise-signature is v1= HMAC-SHA256 of &quot;timestamp.body&quot;.</span>
+              <span className="text-[12px] text-ink-3">Webhooks are signed: x-citewise-signature is v1= HMAC-SHA256 of {`"timestamp.body"`}.</span>
               <SubmitButton>Add</SubmitButton>
             </div>
           </form>
         </Panel>
 
-        <Panel title="API and agents" meta="REST API and MCP server">
-          <div className="grid gap-4 text-[13px]">
-            <div className="grid gap-1">
-              <p className="text-[12px] text-ink-3">REST API base URL</p>
-              <div className="flex items-center gap-2">
-                <code className="font-mono text-[12px] bg-raised px-2 h-7 inline-flex items-center rounded-[6px] truncate">{apiUrl}</code>
-                <CopyButton text={apiUrl} size="sm" variant="ghost" />
-              </div>
+        <Panel title="Publishing" meta="Where finished pages go" pad={false}>
+          <ul className="divide-y divide-line">
+            {dests.map((d) => (
+              <li key={d.id} className="px-4 py-3 grid gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[13px] font-medium">{d.displayName ?? (d.platform === "github" && d.owner ? `${d.owner}/${d.repo}` : d.platform)}</span>
+                  <Status tone={d.status === "connected" ? "green" : d.status === "error" ? "red" : "gray"}>{d.status === "connected" ? "Connected" : d.status === "error" ? "Problem" : "Not checked"}</Status>
+                </div>
+                {d.statusMessage && <p className="text-[12px] text-neg">{d.statusMessage}</p>}
+                <form action={A2.destinationPolicy.bind(null, projectId, d.id)} className="flex flex-wrap items-center gap-3 text-[13px]">
+                  <label className="inline-flex items-center gap-1.5">
+                    <input type="checkbox" name="autoPublish" defaultChecked={d.autoPublish} className="accent-[#23664c]" /> Publish automatically
+                  </label>
+                  <select name="cadence" defaultValue={d.publishCadence ?? "weekly"} className={selectClass + " h-7 w-[110px] text-[12px]"} aria-label="Cadence">
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                  </select>
+                  <SubmitButton size="sm" variant="ghost">
+                    Save
+                  </SubmitButton>
+                  {d.platform !== "github" && (
+                    <SubmitButton size="sm" variant="ghost" formAction={A2.destinationRemove.bind(null, projectId, d.id)} confirm="Remove this destination?">
+                      Remove
+                    </SubmitButton>
+                  )}
+                </form>
+              </li>
+            ))}
+            {!dests.length && <li className="px-4 py-4 text-[13px] text-ink-2">Connect GitHub above or Webflow below. Markdown download works without setup.</li>}
+          </ul>
+          <p className="px-4 py-2 border-t border-line text-[12px] text-ink-3">Automatic publishing ships the oldest reviewed draft with no blocking findings on that cadence. On GitHub it still opens a pull request; nothing merges on its own. Turning it on for one destination turns it off for the others.</p>
+          <form action={A2.destinationAdd.bind(null, projectId)} className="p-4 border-t border-line grid gap-2">
+            <p className="text-[13px] font-medium">Add Webflow</p>
+            <input name="token" type="password" required placeholder="Site API token with CMS write access" className={inputClass} aria-label="Webflow token" />
+            <input name="collectionId" required placeholder="Blog collection ID" className={inputClass} aria-label="Collection ID" />
+            <input name="publicRoutePattern" placeholder="https://yourcompany.com/blog/{slug}" className={inputClass} aria-label="Public route" />
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12px] text-ink-3">Items are created as drafts; publish them in Webflow.</span>
+              <SubmitButton pendingText="Checking">Connect Webflow</SubmitButton>
             </div>
-            <div className="grid gap-1">
-              <p className="text-[12px] text-ink-3">Claude Code</p>
-              <div className="flex items-center gap-2">
-                <code className="font-mono text-[12px] bg-raised px-2 h-7 inline-flex items-center rounded-[6px] truncate">claude mcp add --transport http citewise {mcpUrl} --header &quot;Authorization: Bearer sk_…&quot;</code>
-                <CopyButton text={`claude mcp add --transport http citewise ${mcpUrl} --header "Authorization: Bearer YOUR_KEY"`} size="sm" variant="ghost" />
-              </div>
-            </div>
-            <div className="grid gap-1">
-              <p className="text-[12px] text-ink-3">Cursor and other MCP clients (.cursor/mcp.json)</p>
-              <pre className="font-mono text-[11px] leading-[16px] bg-raised p-2 rounded-[6px] overflow-x-auto">{JSON.stringify({ mcpServers: { citewise: { url: mcpUrl, headers: { Authorization: "Bearer YOUR_KEY" } } } }, null, 2)}</pre>
-            </div>
-            <div className="border-t border-line pt-3">
-              <p className="font-medium">API keys</p>
-              <ul className="mt-2 grid gap-1">
-                {keys.map((k) => (
-                  <li key={k.id} className="flex items-center justify-between gap-2 text-[12px]">
-                    <span>
-                      {k.name} <span className="font-mono text-ink-3">{k.prefix}…</span> <span className="text-ink-3">· used {fmtAgo(k.lastUsedAt)}</span>
-                    </span>
-                    <form action={A.revokeApiKeyAction.bind(null, projectId, k.id)}>
-                      <SubmitButton size="sm" variant="ghost" confirm={`Revoke ${k.name}? Agents using it stop working.`}>
-                        Revoke
-                      </SubmitButton>
-                    </form>
-                  </li>
-                ))}
-              </ul>
-              <form action={A.createApiKeyAction.bind(null, projectId)} className="mt-2 flex gap-2">
-                <input name="name" placeholder="Key name, e.g. Claude Code" className={inputClass} />
-                <SubmitButton>Create key</SubmitButton>
-              </form>
-              <p className="mt-1 text-[12px] text-ink-3">A key acts as you, in this workspace. It is shown once; only a hash is stored.</p>
-            </div>
-          </div>
+          </form>
+        </Panel>
+
+        <Panel title="API, MCP and agents">
+          <p className="text-[13px] text-ink-2">
+            Keys, connected agents, setup for Claude, ChatGPT, Claude Code and Cursor, and the playground are under{" "}
+            <Link href={`/p/${projectId}/developer`} className="underline underline-offset-2">
+              Developer
+            </Link>
+            . Chat from Slack, Discord, Telegram or WhatsApp is set up under{" "}
+            <Link href={`/p/${projectId}/notifications`} className="underline underline-offset-2">
+              Notifications
+            </Link>
+            .
+          </p>
         </Panel>
       </div>
     </>

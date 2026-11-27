@@ -54,7 +54,8 @@ export async function answerFromEvidence(projectId: string, question: string) {
 
   const summary = [
     `Window: last 30 days, ${ov.window.inScope} in-scope answers.`,
-    `Leaderboard (visibility): ${ov.leaderboard.map((l) => `${l.name} ${l.visibility.pct?.toFixed(0) ?? "n/a"}% (${l.visibility.num}/${l.visibility.den})`).join("; ")}`,
+    `Leaderboard (visibility, every company named): ${ov.leaderboard.map((l) => `${l.name}${l.tracked ? "" : " [not tracked]"} ${l.visibility.pct?.toFixed(0) ?? "n/a"}% (${l.visibility.num}/${l.visibility.den})`).join("; ")}`,
+    `Niche questions (from the company's own site): ${ov.scopes.niche.prompts} questions, ${ov.brandName} ${ov.scopes.niche.visibility.pct?.toFixed(0) ?? "n/a"}%, rank ${ov.scopes.niche.rank ?? "n/a"}. Category questions (from the category alone): ${ov.scopes.category.prompts} questions, ${ov.brandName} ${(ov.scopes.category.weightedVisibility ?? ov.scopes.category.visibility.pct)?.toFixed(0) ?? "n/a"}% demand-weighted, rank ${ov.scopes.category.rank ?? "n/a"}, named most: ${ov.scopes.category.leader?.name ?? "n/a"}.`,
     `Topics: ${ov.topicRankings.map((t) => `${t.topic}: leader ${t.ranked[0]?.name} ${t.ranked[0]?.visibility.pct?.toFixed(0)}%, ${ov.brandName} rank ${t.brandRank}`).join("; ")}`,
     `Platforms: ${ov.providerBreakdown.map((p) => `${platformInfo(p.platform).label} ${p.visibility.pct?.toFixed(0) ?? "n/a"}%`).join("; ")}`,
   ].join("\n");

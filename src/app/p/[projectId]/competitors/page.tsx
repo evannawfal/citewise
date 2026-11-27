@@ -24,7 +24,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader title="Competitors" sub="Compared on the same prompts, engines and period. Changing names or domains re-runs the analyzer on stored answers at no API cost." />
+      <PageHeader title="Competitors" sub="Compared on the same prompts, engines and period, against every company the answers name. Changing names or domains re-runs the analyzer on stored answers at no API cost." />
       <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
         <Panel title="Compared" meta="Last 30 days" pad={false}>
           <div className="overflow-x-auto">
@@ -35,7 +35,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
                   <th className="num">Visibility</th>
                   <th className="num">Recommended</th>
                   <th className="num">Citation share</th>
-                  <th className="num">Avg position</th>
+                  <th className="num">Avg place</th>
                   <th>Matching</th>
                   <th />
                 </tr>
@@ -50,19 +50,23 @@ export default async function Competitors({ params, searchParams }: { params: Pr
                           {l.name}
                         </Link>
                         {l.isBrand && <span className="text-[12px] text-ink-3"> (you)</span>}
+                        {!l.tracked && <span className="text-[12px] text-ink-3"> not tracked</span>}
                       </td>
                       <td className="num">
                         <Rate f={l.visibility} />
                       </td>
-                      <td className="num">
-                        <Rate f={l.recommendation} />
-                      </td>
-                      <td className="num">
-                        <Rate f={l.citationShare} />
-                      </td>
+                      <td className="num">{l.tracked ? <Rate f={l.recommendation} /> : <span className="text-ink-3">–</span>}</td>
+                      <td className="num">{l.tracked ? <Rate f={l.citationShare} /> : <span className="text-ink-3">–</span>}</td>
                       <td className="num tnum">{l.averagePosition != null ? l.averagePosition.toFixed(1) : "n/a"}</td>
                       <td className="min-w-[280px]">
-                        {c ? (
+                        {c && !l.tracked ? (
+                          <form action={act} className="flex gap-1.5">
+                            <input type="hidden" name="name" value={c.name} />
+                            <input type="hidden" name="status" value="tracked" />
+                            <input name="domain" placeholder="domain.com" className={inputClass + " h-7 text-[12px]"} aria-label={`${c.name} domain`} />
+                            <SubmitButton size="sm">Track</SubmitButton>
+                          </form>
+                        ) : c ? (
                           <form action={act} className="flex gap-1.5">
                             <input type="hidden" name="name" value={c.name} />
                             <input type="hidden" name="status" value="tracked" />
@@ -83,8 +87,8 @@ export default async function Competitors({ params, searchParams }: { params: Pr
                           <form action={act}>
                             <input type="hidden" name="name" value={c.name} />
                             <input type="hidden" name="status" value="excluded" />
-                            <SubmitButton size="sm" variant="ghost" confirm={`Stop comparing against ${c.name}?`}>
-                              Remove
+                            <SubmitButton size="sm" variant="ghost" confirm={l.tracked ? `Stop comparing against ${c.name}?` : `Exclude ${c.name}? It will no longer take places in rankings.`}>
+                              {l.tracked ? "Remove" : "Exclude"}
                             </SubmitButton>
                           </form>
                         )}
@@ -139,7 +143,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
                 ))}
               </ul>
             ) : (
-              <p className="px-4 py-4 text-[13px] text-ink-2">Companies that answers name and you do not track appear here. Only tracked ones count in metrics.</p>
+              <p className="px-4 py-4 text-[13px] text-ink-2">Companies that answers name and you do not track appear here. They take places in rankings either way; track one to label its stance and citations.</p>
             )}
           </Panel>
           {excluded.length > 0 && (

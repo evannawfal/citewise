@@ -100,7 +100,11 @@ async function systemPrompt(workspaceId: string, projectId: string | null) {
     lines.push(`Current project: ${p.name} (${p.domain}), id ${p.id}. Tools act on this project.`);
     try {
       const ov = await cachedOverview(p.id, 30);
-      lines.push(`Last 30 days: ${ov.brandName} visibility ${ov.brand.visibility.pct?.toFixed(1) ?? "n/a"}% (${ov.brand.visibility.num}/${ov.brand.visibility.den}); leader ${ov.leaderboard[0]?.name ?? "n/a"}.`);
+      const lead = ov.leaderboard[0];
+      const sc = (x: typeof ov.scopes.niche) => (x.answers ? `${(x.weightedVisibility ?? x.visibility.pct)?.toFixed(0) ?? "n/a"}% visible, rank ${x.rank ?? "n/a"}, named most: ${x.leader?.name ?? "nobody"}` : "no answers");
+      lines.push(
+        `Last 30 days: ${ov.brandName} visibility ${ov.brand.visibility.pct?.toFixed(1) ?? "n/a"}% (${ov.brand.visibility.num}/${ov.brand.visibility.den}), rank ${ov.brand.rank ?? "n/a"} of ${ov.brand.companiesNamed} companies named; leader ${lead?.name ?? "n/a"}${lead && !lead.tracked ? " (not tracked)" : ""}. Niche questions (from the company's own site): ${sc(ov.scopes.niche)}. Category questions (from the category alone${ov.category ? `, "${ov.category}"` : ""}): ${sc(ov.scopes.category)}. Do not call the company the leader on niche questions alone.`,
+      );
     } catch {
       /* the agent can read metrics with a tool */
     }

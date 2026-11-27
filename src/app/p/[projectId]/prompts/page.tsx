@@ -4,7 +4,7 @@ import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { promptAnalytics } from "@/lib/metrics";
 import { promptCap } from "@/lib/services/prompts";
-import { Empty, PageHeader, Panel, Rate, Status, Tag, fmtAgo, inputClass, selectClass, textareaClass } from "@/components/ui";
+import { Empty, PageHeader, Panel, Rate, Status, Tag, fmtAgo, fmtPct, inputClass, selectClass, textareaClass } from "@/components/ui";
 import { AutoRefresh, SubmitButton } from "@/components/client";
 import { FilterBar } from "@/components/filters";
 import { Flash } from "@/components/flash";
@@ -31,15 +31,17 @@ export default async function Prompts({ params, searchParams }: { params: Promis
   const filtered = rows
     .filter((r) => !sp.topic || r.topic === sp.topic)
     .filter((r) => !sp.status || r.status === sp.status)
+    .filter((r) => !sp.scope || r.scope === sp.scope)
     .sort((a, b) => a.topic.localeCompare(b.topic) || (a.text ?? "").localeCompare(b.text ?? ""));
   const base = `/p/${projectId}/prompts`;
+  const categoryN = rows.filter((r) => r.scope === "category").length;
 
   return (
     <>
       <Flash sp={sp} />
       <PageHeader
         title="Prompts"
-        sub="The buyer questions asked on every engine, every scan. Questions that name you or a competitor are tracked but do not count toward visibility."
+        sub="The buyer questions asked on every engine, every scan. Niche questions come from your own site; category questions from the product category alone. Questions that name you or a competitor are tracked but do not count toward visibility."
         actions={
           <span className="text-[12px] text-ink-2 tnum">
             <span className="font-mono">{cap.occupied}/{cap.cap}</span> prompt slots used
@@ -52,6 +54,7 @@ export default async function Prompts({ params, searchParams }: { params: Promis
         groups={[
           { key: "topic", label: "Topic", allLabel: "All topics", options: topics.map((t) => ({ value: t, label: t })) },
           { key: "status", label: "Status", allLabel: "Any status", options: [{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }] },
+          { key: "scope", label: "Questions", allLabel: "Niche and category", options: [{ value: "niche", label: "Niche" }, { value: "category", label: "Category" }] },
         ]}
       />
 
@@ -66,7 +69,7 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                     <th>Topic</th>
                     <th className="num">Visibility</th>
                     <th className="num">Share of voice</th>
-                    <th className="num">Position</th>
+                    <th className="num" title="1 when first, 1/2 when second, 0 when not named; averaged over the prompt's answers">Prominence</th>
                     <th>Leader</th>
                     <th className="num">Answers</th>
                     <th />
@@ -80,7 +83,13 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                           <summary className="cursor-pointer list-none">
                             <span className={p.status === "paused" ? "text-ink-3" : ""}>{p.text}</span>
                             <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <Tag className={p.scope === "category" ? "text-accent-ink" : undefined}>{p.scope === "category" ? "Category" : "Niche"}</Tag>
                               <Tag>{PERSONA[p.persona]}</Tag>
+                              {p.scope === "category" && p.demand != null && (
+                                <span className="text-[11px] text-ink-3 tnum" title={p.demandSource === "search_console" ? "Search Console impressions for matched queries" : `Monthly Google searches for "${p.demandKeyword}"`}>
+                                  {p.demand.toLocaleString()} {p.demandSource === "search_console" ? "impressions" : "searches/mo"}
+                                </span>
+                              )}
                               {!p.scored && <Tag className="text-warn">Not scored</Tag>}
                               {p.status === "paused" && <Status tone="amber">Paused</Status>}
                               {(p.version ?? 1) > 1 && <span className="text-[11px] text-ink-3 font-mono">v{p.version}</span>}
@@ -91,6 +100,14 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                             <SubmitButton size="sm">Reword</SubmitButton>
                           </form>
                           <p className="mt-1 text-[11px] text-ink-3">Rewording keeps history; earlier answers stay tied to the old wording.</p>
+                          <form action={A.setPromptScopeAction.bind(null, projectId, p.id)} className="mt-2 flex gap-2">
+                            <select name="scope" defaultValue={p.scope} className={selectClass + " w-[130px]"} aria-label="Question type">
+                              <option value="niche">Niche</option>
+                              <option value="category">Category</option>
+                            </select>
+                            <input name="keyword" defaultValue={p.demandKeyword ?? ""} placeholder="Search term, for demand" className={inputClass} aria-label="Search term" />
+                            <SubmitButton size="sm">Save</SubmitButton>
+                          </form>
                         </details>
                       </td>
                       <td className="text-[13px] text-ink-2 whitespace-nowrap">{p.topic}</td>
@@ -98,8 +115,17 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                       <td className="num">
                         <Rate f={p.shareOfVoice} />
                       </td>
-                      <td className="num tnum">{p.averagePosition != null ? p.averagePosition.toFixed(1) : "n/a"}</td>
-                      <td className="text-[13px] whitespace-nowrap">{p.leader ? p.leader.name : <span className="text-ink-3">None</span>}</td>
+                      <td className="num tnum">{p.executions ? fmtPct(p.prominence) : "n/a"}</td>
+                      <td className="text-[13px] whitespace-nowrap">
+                        {p.leader ? (
+                          <>
+                            {p.leader.name}
+                            {!p.leader.tracked && <span className="text-[11px] text-ink-3"> not tracked</span>}
+                          </>
+                        ) : (
+                          <span className="text-ink-3">None</span>
+                        )}
+                      </td>
                       <td className="num tnum" title={p.lastObservedAt ? `Last answer ${fmtAgo(p.lastObservedAt)}` : undefined}>
                         <Link href={`/p/${projectId}/answers?prompt=${p.id}`} className="hover:underline underline-offset-4">
                           {p.executions}
@@ -147,6 +173,13 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                   <option value="evaluator">Evaluator</option>
                 </select>
               </div>
+              <div className="grid grid-cols-2 gap-2">
+                <select name="scope" defaultValue="niche" className={selectClass} aria-label="Question type">
+                  <option value="niche">Niche question</option>
+                  <option value="category">Category question</option>
+                </select>
+                <input name="keyword" placeholder="Search term (category)" className={inputClass} aria-label="Search term" />
+              </div>
               <select name="intent" defaultValue="awareness" className={selectClass} aria-label="Intent">
                 <option value="purchase">Purchase intent</option>
                 <option value="comparison">Comparison</option>
@@ -167,12 +200,19 @@ export default async function Prompts({ params, searchParams }: { params: Promis
             title="Suggested questions"
             meta={suggestions.length ? `${suggestions.length} to review` : undefined}
             actions={
-              <form action={suggestPrompts.bind(null, projectId)}>
-                <input type="hidden" name="count" value="10" />
-                <SubmitButton size="sm" disabled={!!researching} title="From Search Console questions, People Also Ask, threads asking for recommendations, and your site" pendingText="Starting">
-                  {researching ? "Researching" : "Research more"}
-                </SubmitButton>
-              </form>
+              <span className="flex gap-1.5">
+                <form action={A.suggestCategoryAction.bind(null, projectId, "/prompts")}>
+                  <SubmitButton size="sm" variant="ghost" title="Broad questions written from the product category alone, never your site" pendingText="Writing">
+                    Category
+                  </SubmitButton>
+                </form>
+                <form action={suggestPrompts.bind(null, projectId)}>
+                  <input type="hidden" name="count" value="10" />
+                  <SubmitButton size="sm" disabled={!!researching} title="From Search Console questions, People Also Ask, threads asking for recommendations, and your site" pendingText="Starting">
+                    {researching ? "Researching" : "Research more"}
+                  </SubmitButton>
+                </form>
+              </span>
             }
             pad={false}
           >
@@ -189,6 +229,7 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                   <li key={sg.id} className="px-4 py-3">
                     <p className="text-[13px]">{sg.text}</p>
                     <p className="text-[12px] text-ink-3 mt-0.5">
+                      {sg.scope === "category" && <Tag className="mr-1.5">Category</Tag>}
                       {sg.topic}. {sg.reason}
                     </p>
                     <div className="mt-2 flex gap-2">
@@ -208,6 +249,19 @@ export default async function Prompts({ params, searchParams }: { params: Promis
               <p className="px-4 py-4 text-[13px] text-ink-2">Suggestions wait here until you approve them, so the tracked baseline never changes silently.</p>
             )}
           </Panel>
+
+          {rows.length > 0 && categoryN / rows.length < 0.2 && (
+            <Panel title="Mostly niche questions">
+              <p className="text-[13px] text-ink-2">
+                {categoryN ? `Only ${categoryN} of ${rows.length}` : `None of the ${rows.length}`} tracked questions are category questions. Questions written from your own site tend to put you first; category questions show who AIs name when someone shops the market.
+              </p>
+              <form action={A.suggestCategoryAction.bind(null, projectId, "/prompts")} className="mt-3">
+                <SubmitButton size="sm" pendingText="Writing">
+                  Write category questions
+                </SubmitButton>
+              </form>
+            </Panel>
+          )}
 
           {topics.length > 0 && (
             <Panel title="Topics" pad={false}>

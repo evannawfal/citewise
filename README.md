@@ -55,7 +55,7 @@ In development, the worker loads once at startup, so restart `npm run dev` after
 | Jam feature | In Citewise | Where |
 |---|---|---|
 | **Tracking**: prompts by topic and persona, scans on a cadence (weekly / every other day / daily), 7 engines | Versioned prompt library, scored and unscored prompts, cadence scheduler, prompt capacity | Prompts, Scans, `src/lib/scans.ts` |
-| Visibility score, citation share, average position, leaderboard, rank by topic, engine breakdown, 7/30/90 days | Same, plus recommendation rate, question coverage and buyer-intent split. Every rate shows `num/den` and links to the answers behind it | Overview, `src/lib/metrics.ts` |
+| Visibility score, citation share, average position, leaderboard, rank by topic, engine breakdown, 7/30/90 days | Same, plus recommendation rate, question coverage and buyer-intent split. Ranks count every company the answers name, tracked or not; prominence (1/place, 0 when absent) replaces average position as the headline; niche questions (from the site) and category questions (from the category name alone, weighted by search demand) are scored apart, with a warning when the brand is first on nearly every question. Every rate shows `num/den` and links to the answers behind it | Overview, `src/lib/metrics.ts` |
 | Competitors suggested from answers | Untracked companies named in answers appear with counts; track or exclude | Competitors |
 | Answers, sources, pages | Verbatim answers with highlighted names and numbered citations; sources by type; owned pages cited vs. merely discovered | Answers, Sources, Pages |
 | "Finds what AI gets wrong about you" | Claims checked against your brand facts, reviewed by a person | Accuracy |

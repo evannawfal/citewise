@@ -50,6 +50,13 @@
       "when": 1795745001359,
       "tag": "0006_llm_batches",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795805623670,
+      "tag": "0007_market_view",
+      "breakpoints": true
     }
   ]
 }

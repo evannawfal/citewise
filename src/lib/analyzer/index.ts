@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema as s } from "@/db";
 import type { Stance } from "@/db/schema";
@@ -6,10 +6,11 @@ import { id, sha256 } from "@/lib/ids";
 import { llmAvailable, llmJson } from "@/lib/llm";
 import type { BatchRequest } from "@/lib/batch";
 import { loadProjectContext, type ProjectContext } from "@/lib/data/context";
-import { findMatches, rankCompanies, sentenceAround, type TermMatch } from "./match";
-import { classifySource, domainOf, normalizeUrl, stripTracking } from "./urls";
+import { findMatches, rankCompanies, sentenceAround, type Matchable, type TermMatch } from "./match";
+import { classifySource, cleanDomain, domainOf, normalizeUrl, stripTracking } from "./urls";
 
-export const ANALYZER_VERSION = "a1.3";
+// a1.4: untracked companies are stored per answer and take list places
+export const ANALYZER_VERSION = "a1.4";
 
 const NEG = /\b(avoid|not recommended|don'?t recommend|downside|drawbacks?|complain(t|ts|ed)?|worse|lacks?|lacking|clunky|outdated|thin|overpriced|buggy|frustrat\w*|limited)\b/i;
 const POS = /\b(recommend\w*|best|top pick|great|ideal|start with|go with|excellent|solid|popular|worth (a look|considering|trying)|stands out|favou?rite|strong choice|leading)\b/i;
@@ -137,7 +138,10 @@ function heuristicClaims(ctx: ProjectContext, text: string, brandMatches: TermMa
   return out;
 }
 
-export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, opts: { defer?: boolean } = {}) {
+// defer: labels the cache cannot supply go to the batch. cacheOnly: they are
+// not requested at all, and the previous model labels stay (for catch-up
+// re-analysis after an analyzer change, at no model cost).
+export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, opts: { defer?: boolean; cacheOnly?: boolean } = {}) {
   const db = await getDb();
   const [a] = await db.select().from(s.answers).where(eq(s.answers.id, answerId));
   if (!a || (a.status !== "succeeded" && a.status !== "succeeded_no_citations")) return;
@@ -172,6 +176,8 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
       if (covers) {
         // Labels from an earlier run still apply: no model call
         enrichment = { ...cached, ambiguous: ambKeys.map((k, index) => ({ index, isCompanyReference: cached.ambiguity[k] })) };
+      } else if (opts.cacheOnly) {
+        modelFailed = true;
       } else if (opts.defer) {
         deferred = true;
         await (await import("@/lib/batch")).queueBatchItem("answer_labels", a.projectId, a.id);
@@ -193,7 +199,18 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
     return enrichment?.ambiguous.find((x) => x.index === i)?.isCompanyReference === true;
   });
 
-  const ranks = rankCompanies(text, matches);
+  // Untracked companies become suggested competitors (F03), counted on the
+  // first analysis only so re-analysis does not inflate counts. They also
+  // take list places: a brand second behind an untracked company is second.
+  const others = enrichment?.otherBrands ?? ruleOtherBrands(text, matches);
+  const otherCompanies = await suggestCompetitors(ctx, others, !a.analyzedVersion);
+  const otherMatches = matchOthers(text, otherCompanies, matches);
+  const ranks = rankCompanies(text, [...matches, ...otherMatches]);
+  const otherRows: (typeof s.otherMentions.$inferInsert)[] = otherCompanies.map((c) => {
+    const m = otherMatches.find((x) => x.key === c.id);
+    return { id: id("oth"), answerId: a.id, projectId: a.projectId, competitorId: c.id, name: c.name, charStart: m?.start ?? null, listRank: ranks.get(c.id) ?? null, analyzerVersion: ANALYZER_VERSION };
+  });
+
   const firstByKey = new Map<string, TermMatch>();
   for (const m of matches.sort((x, y) => x.start - y.start)) if (!firstByKey.has(m.key)) firstByKey.set(m.key, m);
 
@@ -270,6 +287,8 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
   await db.transaction(async (tx) => {
     await tx.delete(s.mentions).where(eq(s.mentions.answerId, a.id));
     await tx.delete(s.citations).where(eq(s.citations.answerId, a.id));
+    await tx.delete(s.otherMentions).where(eq(s.otherMentions.answerId, a.id));
+    if (otherRows.length) await tx.insert(s.otherMentions).values(otherRows);
     if (!keepFlags) await tx.delete(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), eq(s.accuracyFlags.status, "open")));
     if (mentionRows.length) await tx.insert(s.mentions).values(mentionRows);
     if (citationRows.length) await tx.insert(s.citations).values(citationRows);
@@ -290,11 +309,14 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
     }
     await tx.update(s.answers).set({ analyzedVersion: ANALYZER_VERSION }).where(eq(s.answers.id, a.id));
   });
+}
 
-  // Untracked companies become suggested competitors (F03)
-  // Counted on the first analysis only, so re-analysis does not inflate counts
-  const others = enrichment?.otherBrands ?? ruleOtherBrands(text, matches);
-  await suggestCompetitors(ctx, others, !a.analyzedVersion);
+// Where each untracked company first appears. Plain lowercase words are left
+// out ("notion", "monday"), as are spans a tracked company already holds.
+function matchOthers(text: string, companies: { id: string; name: string; aliases: string[]; domain: string | null }[], tracked: TermMatch[]): TermMatch[] {
+  if (!companies.length) return [];
+  const ms: Matchable[] = companies.map((c) => ({ key: c.id, name: c.name, isBrand: false, terms: [c.name, ...c.aliases, c.domain ? cleanDomain(c.domain) : ""].filter(Boolean), exclusions: [] }));
+  return findMatches(text, ms).filter((m) => !m.ambiguous && !tracked.some((t) => m.start < t.end && t.start < m.end));
 }
 
 // Bold names and list-item leads that are not tracked companies.
@@ -308,13 +330,17 @@ function ruleOtherBrands(text: string, matches: TermMatch[]): string[] {
   return [...out];
 }
 
+// Returns the untracked companies the answer names (suggested, not
+// excluded), with their rows created if new.
 async function suggestCompetitors(ctx: ProjectContext, names: string[], count: boolean) {
-  if (!names.length) return;
+  if (!names.length) return [];
   const db = await getDb();
   const brandTerms = new Set(ctx.matchables.flatMap((m) => m.terms.map((t) => t.toLowerCase())));
+  const kept: string[] = [];
   for (const raw of names.slice(0, 12)) {
     const name = raw.trim();
-    if (!name || name.length > 60 || brandTerms.has(name.toLowerCase())) continue;
+    if (!name || name.length > 60 || brandTerms.has(name.toLowerCase()) || kept.some((k) => k.toLowerCase() === name.toLowerCase())) continue;
+    kept.push(name);
     const existing = ctx.competitors.find((c) => c.name.toLowerCase() === name.toLowerCase());
     if (existing) {
       if (count && existing.status !== "tracked") await db.update(s.competitors).set({ seenCount: sql`${s.competitors.seenCount} + 1` }).where(eq(s.competitors.id, existing.id));
@@ -324,6 +350,30 @@ async function suggestCompetitors(ctx: ProjectContext, names: string[], count: b
     if (count) await insert.onConflictDoUpdate({ target: [s.competitors.projectId, s.competitors.name], set: { seenCount: sql`${s.competitors.seenCount} + 1` } });
     else await insert.onConflictDoNothing();
   }
+  if (!kept.length) return [];
+  const rows = await db
+    .select({ id: s.competitors.id, name: s.competitors.name, aliases: s.competitors.aliases, domain: s.competitors.domain, status: s.competitors.status })
+    .from(s.competitors)
+    .where(and(eq(s.competitors.projectId, ctx.project.id), inArray(sql`lower(${s.competitors.name})`, kept.map((k) => k.toLowerCase()))));
+  return rows.filter((r) => r.status === "suggested");
+}
+
+// After an analyzer change, bring stored answers up to date from cached
+// labels only, a bounded number per tick. No model calls.
+export async function reanalyzeStale(limit = 300) {
+  const db = await getDb();
+  const rows = await db
+    .select({ id: s.answers.id, projectId: s.answers.projectId })
+    .from(s.answers)
+    .where(and(inArray(s.answers.status, ["succeeded", "succeeded_no_citations"]), isNotNull(s.answers.analyzedVersion), ne(s.answers.analyzedVersion, ANALYZER_VERSION)))
+    .limit(limit);
+  const ctxs = new Map<string, ProjectContext>();
+  for (const r of rows) {
+    let ctx = ctxs.get(r.projectId);
+    if (!ctx) ctxs.set(r.projectId, (ctx = await loadProjectContext(r.projectId)));
+    await analyzeAnswer(r.id, ctx, { cacheOnly: true }).catch((e) => console.warn(`[reanalyze] ${r.id}:`, (e as Error).message));
+  }
+  return rows.length;
 }
 
 export type StoredCitation = { url: string; title?: string | null; start?: number | null; end?: number | null };

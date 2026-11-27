@@ -53,6 +53,9 @@ export default async function Settings({ params, searchParams }: { params: Promi
             <Field label="Positioning">
               <textarea name="positioning" rows={2} defaultValue={brand.positioning ?? ""} className={textareaClass} />
             </Field>
+            <Field label="Product category" hint="The generic category buyers search for, like invoicing software. Category questions are written from this alone.">
+              <input name="category" defaultValue={brand.category ?? ""} placeholder="invoicing software" className={inputClass} />
+            </Field>
             <Field label="Audience">
               <input name="audience" defaultValue={brand.audience ?? ""} className={inputClass} />
             </Field>

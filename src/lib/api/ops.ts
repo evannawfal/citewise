@@ -95,18 +95,20 @@ const CORE_OPS: Op[] = [
     method: "GET",
     path: "/analytics/overview",
     description: "Visibility, recommendation rate, citation share and position for the brand and competitors, with numerators, denominators, per-engine and per-topic breakdowns.",
-    input: z.object({ rangeDays: Range, platform: z.string().optional(), topic: z.string().optional() }),
+    input: z.object({ rangeDays: Range, platform: z.string().optional(), topic: z.string().optional(), scope: z.enum(["niche", "category"]).optional() }),
     run: async (ctx, i) => {
       const p = await project(ctx);
-      const ov = await overview(p.id, { rangeDays: i.rangeDays as number, platform: i.platform as string, topic: i.topic as string });
+      const ov = await overview(p.id, { rangeDays: i.rangeDays as number, platform: i.platform as string, topic: i.topic as string, scope: i.scope as string });
       return {
         project: { id: p.id, domain: p.domain, isSample: p.isDemo },
         metricDefinitions: METRIC_DEFINITIONS,
         window: ov.window,
         brand: { name: ov.brandName, ...ov.brand },
-        leaderboard: ov.leaderboard.map((l) => ({ rank: l.rank, name: l.name, isBrand: l.isBrand, visibility: l.visibility, recommendation: l.recommendation, citationShare: l.citationShare, averagePosition: l.averagePosition, visibilityDelta: l.visibilityDelta })),
-        providerBreakdown: ov.providerBreakdown.map((x) => ({ platform: x.platform, label: platformInfo(x.platform).label, visibility: x.visibility, citationShare: x.citationShare, averagePosition: x.averagePosition, answerCount: x.answerCount, failed: x.failed, status: x.status, statusReason: x.statusReason })),
-        topicRankings: ov.topicRankings.map((t) => ({ topic: t.topic, prompts: t.prompts, answers: t.answers, brandRank: t.brandRank, ranked: t.ranked.map((r) => ({ name: r.name, isBrand: r.isBrand, visibility: r.visibility })) })),
+        leaderboard: ov.leaderboard.map((l) => ({ rank: l.rank, name: l.name, isBrand: l.isBrand, tracked: l.tracked, visibility: l.visibility, recommendation: l.tracked ? l.recommendation : null, citationShare: l.tracked ? l.citationShare : null, prominence: l.prominence, shareOfVoice: l.shareOfVoice, averagePosition: l.averagePosition, visibilityDelta: l.visibilityDelta })),
+        scopes: ov.scopes,
+        narrowQuestions: ov.narrow,
+        providerBreakdown: ov.providerBreakdown.map((x) => ({ platform: x.platform, label: platformInfo(x.platform).label, visibility: x.visibility, citationShare: x.citationShare, prominence: x.prominence, rank: x.rank, averagePosition: x.averagePosition, answerCount: x.answerCount, failed: x.failed, status: x.status, statusReason: x.statusReason })),
+        topicRankings: ov.topicRankings.map((t) => ({ topic: t.topic, prompts: t.prompts, answers: t.answers, brandRank: t.brandRank, ranked: t.ranked.map((r) => ({ name: r.name, isBrand: r.isBrand, tracked: r.tracked, visibility: r.visibility })) })),
         trend: ov.trend,
         lastScanAt: p.lastScanAt,
         nextScanAt: p.nextScanAt,

@@ -49,12 +49,12 @@ export const MORE_OPS: Op[] = [
       const ov = await overview(p.id, f);
       const rows =
         i.family === "visibility" || i.family === "competitors"
-          ? ov.leaderboard.map((l) => ({ name: l.name, isBrand: l.isBrand, rank: l.rank, visibility: l.visibility, recommendation: l.recommendation, citationShare: l.citationShare, averagePosition: l.averagePosition }))
+          ? ov.leaderboard.map((l) => ({ name: l.name, isBrand: l.isBrand, tracked: l.tracked, rank: l.rank, visibility: l.visibility, recommendation: l.tracked ? l.recommendation : null, citationShare: l.tracked ? l.citationShare : null, prominence: l.prominence, averagePosition: l.averagePosition }))
           : i.family === "citations"
             ? [{ name: ov.brandName, citationShare: ov.brand.citationShare }]
             : i.family === "platforms"
-              ? ov.providerBreakdown.map((x) => ({ platform: x.platform, visibility: x.visibility, citationShare: x.citationShare, averagePosition: x.averagePosition, answers: x.answerCount, failed: x.failed, status: x.status }))
-              : ov.topicRankings.flatMap((t) => t.ranked.map((r) => ({ topic: t.topic, name: r.name, isBrand: r.isBrand, visibility: r.visibility, topicRank: t.ranked.indexOf(r) + 1 })));
+              ? ov.providerBreakdown.map((x) => ({ platform: x.platform, visibility: x.visibility, citationShare: x.citationShare, prominence: x.prominence, averagePosition: x.averagePosition, answers: x.answerCount, failed: x.failed, status: x.status }))
+              : ov.topicRankings.flatMap((t) => t.ranked.map((r) => ({ topic: t.topic, name: r.name, isBrand: r.isBrand, tracked: r.tracked, visibility: r.visibility, topicRank: t.ranked.indexOf(r) + 1 })));
       return { family: i.family, window: ov.window, rows };
     },
   },

@@ -62,7 +62,7 @@ async function gatherSeeds(projectId: string): Promise<Seed[]> {
     const keywords = [...topics.slice(0, 4), ...ctx.tracked.slice(0, 2).map((c) => `${c.name} alternatives`)];
     for (const k of keywords) {
       try {
-        const r = await dfs<{ items?: { type: string; items?: { title?: string }[] }[] }>("/serp/google/organic/live/advanced", [{ keyword: k, language_code: (ctx.project.locale.split("-")[0] || "en").toLowerCase(), location_name: ctx.project.market, depth: 10 }], 60_000);
+        const r = await dfs<{ items?: { type: string; items?: { title?: string }[] }[] }>("/v3/serp/google/organic/live/advanced", [{ keyword: k, language_code: (ctx.project.locale.split("-")[0] || "en").toLowerCase(), location_name: ctx.project.market, depth: 10 }], 60_000);
         for (const it of r.tasks?.[0]?.result?.[0]?.items ?? []) if (it.type === "people_also_ask") for (const q of it.items ?? []) if (q.title) seeds.push({ text: q.title, source: "people_also_ask", note: `People Also Ask for "${k}"` });
       } catch (e) {
         console.warn("[suggestions] People Also Ask skipped:", (e as Error).message);

@@ -47,11 +47,12 @@ const CreateInput = z.object({
   locale: z.string(),
   description: z.string().optional(),
   audience: z.string().optional(),
+  category: z.string().optional(),
   aliases: z.array(z.string()),
   products: z.array(z.string()),
   facts: z.array(z.object({ label: z.string(), value: z.string() })),
   competitors: z.array(z.object({ name: z.string(), domain: z.string().optional() })),
-  prompts: z.array(z.object({ text: z.string(), topic: z.string(), persona: z.enum(["discoverer", "buyer", "evaluator"]), intent: z.enum(["comparison", "alternatives", "use_case", "purchase", "awareness"]) })),
+  prompts: z.array(z.object({ text: z.string(), topic: z.string(), persona: z.enum(["discoverer", "buyer", "evaluator"]), intent: z.enum(["comparison", "alternatives", "use_case", "purchase", "awareness"]), scope: z.enum(["niche", "category"]).optional(), keyword: z.string().nullable().optional() })),
   scanNow: z.boolean(),
 });
 

@@ -19,6 +19,7 @@ export type NewProject = {
   locale: string;
   description?: string;
   audience?: string;
+  category?: string;
   aliases?: string[];
   products?: string[];
   facts?: BrandFact[];
@@ -56,6 +57,7 @@ export async function createProject(p: NewProject) {
       facts: p.facts ?? [],
       positioning: p.description ?? null,
       audience: p.audience ?? null,
+      category: p.category?.trim() || null,
     });
     const seen = new Set<string>();
     for (const c of p.competitors) {
@@ -66,6 +68,10 @@ export async function createProject(p: NewProject) {
     }
   });
   if (p.prompts.length) await addPrompts(pid, p.prompts);
+  if (p.prompts.some((x) => x.scope === "category") && !p.isDemo) {
+    const { measureDemand } = await import("./category");
+    await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message));
+  }
   return pid;
 }
 
@@ -85,11 +91,12 @@ export async function createDemoProject(workspaceId: string) {
     locale: "en-US",
     description: "Invoicing and payments for freelancers and small studios",
     audience: "Solo freelancers and studios of up to ten people in the US",
+    category: "invoicing software",
     aliases: DEMO_BRAND.aliases,
     products: DEMO_BRAND.products,
     facts: DEMO_FACTS,
     competitors: DEMO_COMPETITORS.map((c) => ({ name: c.name, domain: c.domain })),
-    prompts: DEMO_PROMPTS.map((p) => ({ text: p.text, topic: p.topic, persona: p.persona, intent: p.intent, source: "suggested" })),
+    prompts: DEMO_PROMPTS.map((p) => ({ text: p.text, topic: p.topic, persona: p.persona, intent: p.intent, source: "suggested", scope: p.scope, keyword: p.keyword, demand: p.demand })),
     platforms: ["chatgpt", "gemini", "perplexity", "google_ai_overview"],
     cadence: "weekly",
     isDemo: true,

@@ -1,6 +1,6 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
-import type { Intent, Persona } from "@/db/schema";
+import type { Intent, Persona, PromptScope } from "@/db/schema";
 import { id } from "@/lib/ids";
 import { loadProjectContext, type ProjectContext } from "@/lib/data/context";
 import { promptNames } from "@/lib/analyzer/match";
@@ -29,7 +29,7 @@ function scoring(text: string, persona: Persona, ctx: ProjectContext) {
   return { scored: true, unscoredReason: null, persona };
 }
 
-export type NewPrompt = { text: string; topic?: string; persona?: Persona; intent?: Intent; source?: "user" | "suggested" | "research" };
+export type NewPrompt = { text: string; topic?: string; persona?: Persona; intent?: Intent; source?: "user" | "suggested" | "research"; scope?: PromptScope; keyword?: string | null; demand?: number | null };
 
 export async function addPrompts(projectId: string, items: NewPrompt[]) {
   const db = await getDb();
@@ -66,7 +66,7 @@ export async function addPrompts(projectId: string, items: NewPrompt[]) {
       const pid = id("prm");
       const vid = id("prv");
       const sc = scoring(text, i.persona ?? "discoverer", ctx);
-      await tx.insert(s.prompts).values({ id: pid, projectId, topic: i.topic?.trim() || "General", persona: sc.persona, intent: i.intent ?? "awareness", scored: sc.scored, unscoredReason: sc.unscoredReason, currentVersionId: vid, source: i.source ?? "user" });
+      await tx.insert(s.prompts).values({ id: pid, projectId, topic: i.topic?.trim() || "General", persona: sc.persona, intent: i.intent ?? "awareness", scored: sc.scored, unscoredReason: sc.unscoredReason, currentVersionId: vid, source: i.source ?? "user", scope: i.scope ?? "niche", demandKeyword: i.keyword?.trim().toLowerCase() || null, ...(i.demand != null ? { demand: i.demand, demandSource: "dataforseo" as const, demandAt: new Date() } : {}) });
       await tx.insert(s.promptVersions).values({ id: vid, promptId: pid, version: 1, text });
       results.push({ id: pid, text, existing: false });
     }
@@ -93,6 +93,15 @@ export async function editPrompt(projectId: string, promptId: string, text: stri
 export async function setPromptStatus(projectId: string, promptId: string, status: "active" | "paused" | "archived") {
   const db = await getDb();
   const r = await db.update(s.prompts).set({ status }).where(and(eq(s.prompts.id, promptId), eq(s.prompts.projectId, projectId))).returning({ id: s.prompts.id });
+  if (!r.length) throw new PromptError("Prompt not found", "not_found");
+}
+
+// Niche or category. A category question needs a search term for demand.
+export async function setPromptScope(projectId: string, promptId: string, scope: PromptScope, keyword?: string | null) {
+  const db = await getDb();
+  const set: Partial<typeof s.prompts.$inferInsert> = { scope };
+  if (keyword !== undefined) Object.assign(set, { demandKeyword: keyword?.trim().toLowerCase() || null, demand: null, demandSource: null, demandAt: null });
+  const r = await db.update(s.prompts).set(set).where(and(eq(s.prompts.id, promptId), eq(s.prompts.projectId, projectId))).returning({ id: s.prompts.id });
   if (!r.length) throw new PromptError("Prompt not found", "not_found");
 }
 

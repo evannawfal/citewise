@@ -86,12 +86,18 @@ export function Flow({ engines, modelAvailable }: { engines: Engine[]; modelAvai
 
 type PromptRow = SetupSuggestionT["prompts"][number] & { on: boolean };
 
+const SCOPES = [
+  { key: "niche", title: "Your niche", body: "From your site: the situations you are built for. Most companies do well here." },
+  { key: "category", title: "Your category", body: "From the category name alone, never your site: what anyone shopping the category asks. This shows who AIs name for the market as a whole." },
+] as const;
+
 function Review({ state, engines }: { state: NonNullable<SuggestState>; engines: Engine[] }) {
   const s = state.suggestion!;
   const [name, setName] = useState(s.brandName);
   const [aliases, setAliases] = useState(s.aliases.join(", "));
   const [description, setDescription] = useState(s.description);
   const [audience, setAudience] = useState(s.audience);
+  const [category, setCategory] = useState(s.category);
   const [competitors, setCompetitors] = useState(s.competitors);
   const [facts, setFacts] = useState(s.facts);
   const [prompts, setPrompts] = useState<PromptRow[]>(s.prompts.map((p) => ({ ...p, on: true })));
@@ -113,6 +119,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
           locale: state.locale!,
           description,
           audience,
+          category,
           aliases: aliases.split(",").map((x) => x.trim()).filter(Boolean),
           products: s.products,
           facts: facts.filter((f) => f.label.trim() && f.value.trim()),
@@ -148,9 +155,13 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
           <span className="text-[12px] font-medium text-ink-2">Positioning</span>
           <input value={description} onChange={(e) => setDescription(e.target.value)} className={input} />
         </label>
-        <label className="grid gap-1.5 md:col-span-2">
+        <label className="grid gap-1.5">
           <span className="text-[12px] font-medium text-ink-2">Audience</span>
           <input value={audience} onChange={(e) => setAudience(e.target.value)} className={input} />
+        </label>
+        <label className="grid gap-1.5">
+          <span className="text-[12px] font-medium text-ink-2">Product category, as buyers search for it</span>
+          <input value={category} onChange={(e) => setCategory(e.target.value)} className={input} placeholder="invoicing software" />
         </label>
       </section>
 
@@ -198,13 +209,20 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
           <span className="font-mono text-[12px] text-ink-3">{chosen.length} selected</span>
         </div>
         <p className="text-[13px] text-ink-2 mt-1">Written the way buyers type them, without your name. Untick any that do not fit; edit wording freely.</p>
-        <div className="mt-4 grid gap-6">
-          {topics.map((t) => (
+        {SCOPES.map((sc) => {
+          const inScope = topics.filter((t) => prompts.some((p) => p.topic === t && p.scope === sc.key));
+          if (!inScope.length) return null;
+          return (
+            <div key={sc.key} className="mt-6">
+              <h3 className="text-[13px] font-medium">{sc.title}</h3>
+              <p className="text-[12px] text-ink-3 mt-0.5">{sc.body}</p>
+        <div className="mt-3 grid gap-6">
+          {inScope.map((t) => (
             <div key={t}>
               <p className="text-[12px] text-ink-3 mb-2">{t}</p>
               <ul className="grid gap-1">
                 {prompts.map((p, i) =>
-                  p.topic !== t ? null : (
+                  p.topic !== t || p.scope !== sc.key ? null : (
                     <li key={i} className="flex items-center gap-3">
                       <input type="checkbox" checked={p.on} onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} className="size-4 accent-[#1b1b18]" aria-label="Track this prompt" />
                       <input value={p.text} onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} className={input + (p.on ? "" : " text-ink-3")} />
@@ -216,6 +234,9 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
             </div>
           ))}
         </div>
+            </div>
+          );
+        })}
         <div className="mt-4 flex gap-2">
           <input value={newPrompt} onChange={(e) => setNewPrompt(e.target.value)} placeholder="Add a question" className={input} />
           <button
@@ -223,7 +244,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
             className="h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium hover:bg-raised"
             onClick={() => {
               if (!newPrompt.trim()) return;
-              setPrompts([...prompts, { text: newPrompt.trim(), topic: topics[0] ?? "General", persona: "discoverer", intent: "awareness", on: true }]);
+              setPrompts([...prompts, { text: newPrompt.trim(), topic: topics[0] ?? "General", persona: "discoverer", intent: "awareness", scope: "niche", keyword: null, on: true }]);
               setNewPrompt("");
             }}
           >

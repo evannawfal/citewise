@@ -154,6 +154,9 @@ export const brands = pgTable("brands", {
   contentStyle: text("content_style"),
   facts: jsonb("facts").$type<BrandFact[]>().notNull().default([]),
   excludedTopics: jsonb("excluded_topics").$type<string[]>().notNull().default([]),
+  // The plain product category a buyer would search for ("invoicing software").
+  // Category prompts are written from this alone, never from the homepage.
+  category: text("category"),
   competitorsPinnedAt: ts("competitors_pinned_at"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
@@ -181,6 +184,9 @@ export const competitors = pgTable(
 
 export type Persona = "discoverer" | "buyer" | "evaluator" | "competitor" | "branded";
 export type Intent = "comparison" | "alternatives" | "use_case" | "purchase" | "awareness";
+// niche: written from the company's own site and positioning. category: the
+// broad questions anyone shopping the category asks, written without it.
+export type PromptScope = "niche" | "category";
 
 export const prompts = pgTable(
   "prompts",
@@ -195,6 +201,12 @@ export const prompts = pgTable(
     unscoredReason: text("unscored_reason"),
     currentVersionId: text("current_version_id"),
     source: text("source").$type<"user" | "suggested" | "research">().notNull().default("user"),
+    scope: text("scope").$type<PromptScope>().notNull().default("niche"),
+    // Monthly searches for the prompt's head term, used to weight category scores
+    demandKeyword: text("demand_keyword"),
+    demand: integer("demand"),
+    demandSource: text("demand_source").$type<"dataforseo" | "search_console">(),
+    demandAt: ts("demand_at"),
     createdAt: createdAt(),
   },
   (t) => [index("prompts_project").on(t.projectId)],
@@ -216,6 +228,8 @@ export const promptSuggestions = pgTable("prompt_suggestions", {
   persona: text("persona").$type<Persona>().notNull(),
   intent: text("intent").$type<Intent>().notNull(),
   reason: text("reason"),
+  scope: text("scope").$type<PromptScope>().notNull().default("niche"),
+  keyword: text("keyword"),
   status: text("status").$type<"pending" | "accepted" | "dismissed">().notNull().default("pending"),
   createdAt: createdAt(),
 });
@@ -317,6 +331,24 @@ export const mentions = pgTable(
     analyzerVersion: text("analyzer_version").notNull(),
   },
   (t) => [index("mentions_answer").on(t.answerId), index("mentions_project").on(t.projectId, t.companyKey)],
+);
+
+// Companies an answer names that are not tracked. They get no stance label,
+// but they take places in the ranking, so a brand is never first only
+// because the company ahead of it is not on the tracked list.
+export const otherMentions = pgTable(
+  "other_mentions",
+  {
+    id: text("id").primaryKey(),
+    answerId: text("answer_id").notNull().references(() => answers.id, { onDelete: "cascade" }),
+    projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    competitorId: text("competitor_id").notNull().references(() => competitors.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    charStart: integer("char_start"),
+    listRank: integer("list_rank"),
+    analyzerVersion: text("analyzer_version").notNull(),
+  },
+  (t) => [index("other_mentions_answer").on(t.answerId), index("other_mentions_project").on(t.projectId, t.competitorId)],
 );
 
 export type SourceType = "owned" | "competitor" | "review" | "community" | "docs" | "editorial" | "social" | "marketplace" | "other";

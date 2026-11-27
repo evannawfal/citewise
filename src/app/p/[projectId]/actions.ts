@@ -8,7 +8,8 @@ import { getDb, schema as s } from "@/db";
 import type { Cadence, PlatformId, Stance } from "@/db/schema";
 import { issueApiKey, requireProject } from "@/lib/auth";
 import { createRun } from "@/lib/scans";
-import { addPrompts, archiveTopic, editPrompt, setPromptStatus } from "@/lib/services/prompts";
+import { addPrompts, archiveTopic, editPrompt, setPromptScope, setPromptStatus } from "@/lib/services/prompts";
+import { measureDemand, suggestCategoryPrompts } from "@/lib/services/category";
 import { setCompetitor, updateBrand } from "@/lib/services/projects";
 import { startResearch } from "@/lib/research";
 import * as ex from "@/lib/actions/execute";
@@ -50,7 +51,7 @@ export async function addPromptsAction(pid: string, fd: FormData) {
   return guard(
     pid,
     "/prompts",
-    () => addPrompts(pid, lines.map((text) => ({ text, topic: str(fd, "topic") || "General", persona: (str(fd, "persona") || "discoverer") as never, intent: (str(fd, "intent") || "awareness") as never }))),
+    () => addPrompts(pid, lines.map((text) => ({ text, topic: str(fd, "topic") || "General", persona: (str(fd, "persona") || "discoverer") as never, intent: (str(fd, "intent") || "awareness") as never, scope: str(fd, "scope") === "category" ? ("category" as const) : ("niche" as const), keyword: str(fd, "keyword") || null }))),
     (r) => `${r.filter((x) => !x.existing).length} added${r.some((x) => x.existing) ? `, ${r.filter((x) => x.existing).length} already tracked` : ""}.`,
   );
 }
@@ -61,6 +62,24 @@ export async function editPromptAction(pid: string, promptId: string, fd: FormDa
 
 export async function setPromptStatusAction(pid: string, promptId: string, status: "active" | "paused" | "archived") {
   return guard(pid, "/prompts", () => setPromptStatus(pid, promptId, status), status === "archived" ? "Stopped tracking. History is kept." : status === "paused" ? "Paused." : "Resumed.");
+}
+
+export async function setPromptScopeAction(pid: string, promptId: string, fd: FormData) {
+  const scope = str(fd, "scope") === "category" ? "category" : "niche";
+  return guard(
+    pid,
+    "/prompts",
+    async () => {
+      await setPromptScope(pid, promptId, scope, fd.has("keyword") ? str(fd, "keyword") || null : undefined);
+      if (scope === "category") await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message));
+    },
+    scope === "category" ? "Counted as a category question." : "Counted as a niche question.",
+  );
+}
+
+// Broad questions written from the product category alone (no homepage)
+export async function suggestCategoryAction(pid: string, sub = "/prompts") {
+  return guard(pid, sub, () => suggestCategoryPrompts(pid), (n) => (n ? `${n} category questions suggested. Review them on the Prompts page.` : "No new category questions: the ones written were already tracked."));
 }
 
 export async function archiveTopicAction(pid: string, topic: string) {
@@ -101,8 +120,9 @@ export async function acceptSuggestionAction(pid: string, sid: string) {
     const db = await getDb();
     const [sg] = await db.select().from(s.promptSuggestions).where(and(eq(s.promptSuggestions.id, sid), eq(s.promptSuggestions.projectId, pid)));
     if (!sg) throw new Error("Suggestion not found");
-    await addPrompts(pid, [{ text: sg.text, topic: sg.topic, persona: sg.persona, intent: sg.intent, source: "suggested" }]);
+    await addPrompts(pid, [{ text: sg.text, topic: sg.topic, persona: sg.persona, intent: sg.intent, source: "suggested", scope: sg.scope, keyword: sg.keyword }]);
     await db.update(s.promptSuggestions).set({ status: "accepted" }).where(eq(s.promptSuggestions.id, sid));
+    if (sg.scope === "category") await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message));
   });
 }
 
@@ -142,6 +162,7 @@ export async function updateBrandAction(pid: string, fd: FormData) {
         }),
         positioning: str(fd, "positioning") || null,
         audience: str(fd, "audience") || null,
+        category: str(fd, "category") || null,
         tone: str(fd, "tone") || null,
         contentStyle: str(fd, "contentStyle") || null,
         excludedTopics: list(str(fd, "excludedTopics")),

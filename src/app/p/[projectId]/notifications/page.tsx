@@ -4,14 +4,14 @@ import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { CATEGORIES, rulesFor } from "@/lib/notify";
 import { CHANNELS, channelConfigured } from "@/lib/channels";
-import { Notice, PageHeader, Panel, Status, cx, fmtAgo, inputClass } from "@/components/ui";
+import { Notice, PageHeader, Panel, cx, fmtAgo, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { linkChannel, markAllRead, saveRule, unlinkChannel } from "../actions2";
+import { linkChannel, markAllRead, saveRule, unlinkChannel } from "../actions-notifications";
 
 export const metadata = { title: "Notifications" };
 
-const CH_LABEL: Record<string, string> = { chat: "In app", email: "Email", slack: "Slack", discord: "Discord", telegram: "Telegram", whatsapp: "WhatsApp", custom_webhook: "Webhooks" };
+const CH_LABEL: Record<string, string> = { chat: "In app", email: "Email", slack: "Slack", discord: "Discord", telegram: "Telegram", whatsapp: "WhatsApp" };
 
 export default async function Notifications({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { projectId } = await params;
@@ -25,7 +25,7 @@ export default async function Notifications({ params, searchParams }: { params: 
   ]);
   const linked = (c: string) => conns.find((x) => x.channel === c && x.status === "linked");
   const pendingCode = sp.link && sp.code ? CHANNELS.find((c) => c.id === sp.link) : null;
-  const available = ["chat", "email", ...CHANNELS.filter((c) => c.id !== "email" && linked(c.id)).map((c) => c.id), "custom_webhook"];
+  const available = ["chat", "email", ...CHANNELS.filter((c) => c.id !== "email" && linked(c.id)).map((c) => c.id)];
 
   return (
     <>
@@ -89,16 +89,14 @@ export default async function Notifications({ params, searchParams }: { params: 
                   <li key={c.id} className="px-4 py-3 grid gap-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[13px] font-medium">{c.label}</span>
-                      {c.id === "email" ? (
-                        <Status tone={ready ? "green" : "gray"}>{ready ? "Ready" : "Not set up"}</Status>
-                      ) : l ? (
+                      {l ? (
                         <form action={unlinkChannel.bind(null, projectId, l.id)}>
                           <SubmitButton size="sm" variant="ghost">
                             Disconnect
                           </SubmitButton>
                         </form>
                       ) : (
-                        <form action={linkChannel.bind(null, projectId, c.id as "slack")}>
+                        <form action={linkChannel.bind(null, projectId, c.id)}>
                           <SubmitButton size="sm" disabled={!ready} title={!ready ? `Needs ${c.env.join(", ")}` : undefined}>
                             Connect
                           </SubmitButton>
@@ -111,7 +109,7 @@ export default async function Notifications({ params, searchParams }: { params: 
               })}
             </ul>
             <p className="px-4 py-3 border-t border-line text-[12px] text-ink-3">
-              Workspace webhooks and Slack incoming webhooks are under <Link href={`/p/${projectId}/integrations`} className="underline underline-offset-2">Integrations</Link>. iMessage needs a third-party relay and is not built in.
+              These are your own channels. Posts to a shared Slack channel and signed webhooks belong to the workspace and pick their categories under <Link href={`/p/${projectId}/integrations`} className="underline underline-offset-2">Integrations</Link>. iMessage needs a third-party relay and is not built in.
             </p>
           </Panel>
 

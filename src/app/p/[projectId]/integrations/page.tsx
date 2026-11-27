@@ -7,7 +7,7 @@ import { PageHeader, Panel, Status, Tag, fmtAgo, inputClass, selectClass } from 
 import { CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
 import * as A from "../actions";
-import * as A2 from "../actions2";
+import { destinationAdd, destinationPolicy, destinationRemove } from "../actions-content";
 import Link from "next/link";
 
 export const metadata = { title: "Integrations" };
@@ -90,14 +90,14 @@ export default async function Integrations({ params, searchParams }: { params: P
           )}
         </Panel>
 
-        <Panel title="Notifications" meta="Slack, or any https endpoint" pad={false}>
+        <Panel title="Workspace notifications" meta="A shared Slack channel, or any https endpoint" pad={false}>
           {hooks.length > 0 && (
             <ul className="divide-y divide-line border-b border-line">
               {hooks.map((h) => (
                 <li key={h.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-[13px]">
-                      {h.name} <Tag>{h.kind === "slack" ? "Slack" : "Signed webhook"}</Tag> {!h.enabled && <Tag>Off</Tag>}
+                      {h.name} <Tag>{h.kind === "slack" ? "Slack channel" : "Signed webhook"}</Tag> {!h.enabled && <Tag>Off</Tag>}
                     </p>
                     <p className="text-[12px] text-ink-3 truncate">
                       {h.url.replace(/(hooks\.slack\.com\/services\/[^/]+\/)[^/]+\/.+/, "$1...")}, {h.lastDeliveredAt ? `last ${h.lastStatus} ${fmtAgo(h.lastDeliveredAt)}` : "no deliveries yet"}
@@ -128,7 +128,7 @@ export default async function Integrations({ params, searchParams }: { params: P
           <form action={A.addWebhookAction.bind(null, projectId)} className="p-4 grid gap-2">
             <div className="grid grid-cols-[140px_1fr] gap-2">
               <select name="kind" className={selectClass} aria-label="Type">
-                <option value="slack">Slack</option>
+                <option value="slack">Slack channel</option>
                 <option value="custom">Webhook</option>
               </select>
               <input name="url" required placeholder="https://hooks.slack.com/services/..." className={inputClass} aria-label="URL" />
@@ -159,7 +159,7 @@ export default async function Integrations({ params, searchParams }: { params: P
                   <Status tone={d.status === "connected" ? "green" : d.status === "error" ? "red" : "gray"}>{d.status === "connected" ? "Connected" : d.status === "error" ? "Problem" : "Not checked"}</Status>
                 </div>
                 {d.statusMessage && <p className="text-[12px] text-neg">{d.statusMessage}</p>}
-                <form action={A2.destinationPolicy.bind(null, projectId, d.id)} className="flex flex-wrap items-center gap-3 text-[13px]">
+                <form action={destinationPolicy.bind(null, projectId, d.id)} className="flex flex-wrap items-center gap-3 text-[13px]">
                   <label className="inline-flex items-center gap-1.5">
                     <input type="checkbox" name="autoPublish" defaultChecked={d.autoPublish} className="accent-[#1b1b18]" /> Publish automatically
                   </label>
@@ -171,7 +171,7 @@ export default async function Integrations({ params, searchParams }: { params: P
                     Save
                   </SubmitButton>
                   {d.platform !== "github" && (
-                    <SubmitButton size="sm" variant="ghost" formAction={A2.destinationRemove.bind(null, projectId, d.id)} confirm="Remove this destination?">
+                    <SubmitButton size="sm" variant="ghost" formAction={destinationRemove.bind(null, projectId, d.id)} confirm="Remove this destination?">
                       Remove
                     </SubmitButton>
                   )}
@@ -181,7 +181,7 @@ export default async function Integrations({ params, searchParams }: { params: P
             {!dests.length && <li className="px-4 py-4 text-[13px] text-ink-2">Connect GitHub above or Webflow below. Markdown download works without setup.</li>}
           </ul>
           <p className="px-4 py-2 border-t border-line text-[12px] text-ink-3">Automatic publishing ships the oldest reviewed draft with no blocking findings on that cadence. On GitHub it still opens a pull request; nothing merges on its own. Turning it on for one destination turns it off for the others.</p>
-          <form action={A2.destinationAdd.bind(null, projectId)} className="p-4 border-t border-line grid gap-2">
+          <form action={destinationAdd.bind(null, projectId)} className="p-4 border-t border-line grid gap-2">
             <p className="text-[13px] font-medium">Add Webflow</p>
             <input name="token" type="password" required placeholder="Site API token with CMS write access" className={inputClass} aria-label="Webflow token" />
             <input name="collectionId" required placeholder="Blog collection ID" className={inputClass} aria-label="Collection ID" />

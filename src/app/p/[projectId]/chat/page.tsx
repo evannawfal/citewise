@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Composer } from "@/components/widgets";
 import { Flash } from "@/components/flash";
-import { chatSend } from "../actions2";
+import { chatSend } from "../actions-chat";
 import { ThreadList } from "./threads";
 
 export const metadata = { title: "Chat" };

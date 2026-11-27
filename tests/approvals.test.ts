@@ -1,0 +1,70 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, describe, expect, it, vi } from "vitest";
+
+// The chat agent asks to stop tracking a prompt. The call must not run from
+// the model: it waits as an approval, and only the thread's owner (or an
+// admin) can let it through, once. Runs on a throwaway embedded database
+// with the model step stubbed.
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "citewise-apr-"));
+process.env.PGLITE_DIR = dir;
+delete process.env.DATABASE_URL;
+delete process.env.VERCEL;
+delete process.env.ANTHROPIC_API_KEY;
+process.env.OPENAI_API_KEY = "test-key";
+process.env.WORKER_SECRET = "";
+
+afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+const steps: { calls: { id: string; name: string; input: Record<string, unknown> }[]; text: string }[] = [];
+vi.mock("@/lib/chat/model", () => ({
+  modelStep: vi.fn(async () => {
+    const next = steps.shift() ?? { calls: [], text: "Done." };
+    return { ...next, raw: undefined, searches: 0, codeRuns: 0, model: "stub", costUsd: 0.002, usage: { input: 10, cachedInput: 0, output: 5 } };
+  }),
+}));
+
+describe("agent tools that change things wait for a person", () => {
+  it("holds the call, refuses other members, runs once on approval", { timeout: 60_000 }, async () => {
+    const { getDb, schema: s } = await import("@/db");
+    const { eq } = await import("drizzle-orm");
+    const { findOrCreateUser, ensureWorkspace } = await import("@/lib/auth");
+    const { createDemoProject } = await import("@/lib/services/projects");
+    const agent = await import("@/lib/chat/agent");
+    const { decide } = await import("@/lib/chat/approvals");
+    const db = await getDb();
+
+    const owner = await findOrCreateUser("owner@example.com");
+    const wid = await ensureWorkspace(owner.id, "W");
+    const pid = await createDemoProject(wid);
+    const other = await findOrCreateUser("member@example.com");
+    await db.insert(s.memberships).values({ workspaceId: wid, userId: other.id, role: "member" });
+    const [prompt] = await db.select().from(s.prompts).where(eq(s.prompts.projectId, pid)).limit(1);
+
+    const tid = await agent.createThread({ workspaceId: wid, userId: owner.id, projectId: pid });
+    steps.push({ calls: [{ id: "c1", name: "remove_prompt", input: { promptId: prompt.id } }], text: "" }, { calls: [], text: "It is waiting for your approval." });
+    await agent.sendMessage(tid, "remove that prompt");
+    await agent.runThread(tid);
+
+    const [still] = await db.select().from(s.prompts).where(eq(s.prompts.id, prompt.id));
+    expect(still.status).toBe("active");
+    const [apr] = await db.select().from(s.chatApprovals).where(eq(s.chatApprovals.threadId, tid));
+    expect(apr.status).toBe("pending");
+    expect(apr.toolName).toBe("remove_prompt");
+    const msgs = await db.select().from(s.chatMessages).where(eq(s.chatMessages.threadId, tid));
+    expect(msgs.find((m) => m.role === "tool")?.content).toMatch(/Not run yet/);
+    expect(msgs.some((m) => m.attachments.some((a) => a.kind === "approval"))).toBe(true);
+
+    await expect(decide(apr.id, { workspaceId: wid, userId: other.id, role: "member" }, true)).rejects.toThrow(/Only the person/);
+    const r = await decide(apr.id, { workspaceId: wid, userId: owner.id, role: "owner" }, true);
+    expect(r.ran && r.ok).toBe(true);
+    const [after] = await db.select().from(s.prompts).where(eq(s.prompts.id, prompt.id));
+    expect(after.status).toBe("archived");
+    await expect(decide(apr.id, { workspaceId: wid, userId: owner.id, role: "owner" }, true)).rejects.toThrow(/already decided/);
+
+    // The reply was charged: model time, with a floor of one credit
+    const [last] = await db.select().from(s.creditLedger).where(eq(s.creditLedger.refId, tid));
+    expect(last?.delta).toBeLessThan(0);
+  });
+});

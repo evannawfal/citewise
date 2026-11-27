@@ -12,7 +12,54 @@ import type { FunctionSpec } from "./model";
 
 export type ToolCtx = { workspaceId: string; userId: string; role: string; projectId: string | null; threadId: string };
 export type ToolOutput = { text: string; attachments?: ChatAttachment[] };
-export type ChatTool = FunctionSpec & { cost: number; readOnly: boolean; run: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<ToolOutput> };
+export type ChatTool = FunctionSpec & { cost: number; readOnly: boolean; group: ToolGroup; costNote?: string; run: (ctx: ToolCtx, input: Record<string, unknown>) => Promise<ToolOutput> };
+
+// Tools are sent to the model in groups: a small core set and analytics
+// always, the rest when the request or the thread needs them. The agent can
+// ask for more with load_tools. Sending all ~100 every step cost more input
+// tokens than the rest of the prompt together.
+export const TOOL_GROUPS = ["core", "analytics", "setup", "plan", "content", "outreach", "social", "workflows"] as const;
+export type ToolGroup = (typeof TOOL_GROUPS)[number];
+
+export const GROUP_HINT: Record<ToolGroup, string> = {
+  core: "projects, credits, overview, charts, files, web pages",
+  analytics: "visibility, answers, sources, scans, keywords, search queries",
+  setup: "brand, competitors, prompts and topics, prompt suggestions",
+  plan: "plan actions, research, opportunities, site changes and pull requests",
+  content: "drafts, revisions, publishing destinations, slideshows",
+  outreach: "contacts, lead search, inboxes, email campaigns",
+  social: "Reddit and social posts, creators, monitors, replies",
+  workflows: "scheduled workflows and their runs",
+};
+
+export function groupOf(name: string): ToolGroup {
+  if (/workflow/.test(name)) return "workflows";
+  if (/social|creator/.test(name)) return "social";
+  if (/contact|person|leads|inbox|campaign/.test(name)) return "outreach";
+  if (/content|destination|slideshow/.test(name)) return "content";
+  if (/answer|analytics|visibility_run|sources|keywords|search_quer|brand_competitors$/.test(name)) return "analytics";
+  if (/action|research|opportunit|plan_batch|site_change/.test(name)) return "plan";
+  if (/prompt|brand|competitor|topic/.test(name)) return "setup";
+  return "core";
+}
+
+const WANTS: [ToolGroup, RegExp][] = [
+  ["setup", /\b(prompts?|competitors?|rivals?|brand|track|topics?|aliases?)\b/i],
+  ["plan", /\b(plan|actions?|research|opportunit\w*|fix|technical|pull request|pr|site change|recommend\w*|todo|next steps?)\b/i],
+  ["content", /\b(content|drafts?|articles?|pages?|publish\w*|blog|write|rewrite|slideshows?|carousel|webflow|github|revision)\b/i],
+  ["outreach", /\b(outreach|e-?mails?|contacts?|leads?|pitch\w*|campaigns?|inbox\w*|journalists?|people|person|send)\b/i],
+  ["social", /\b(reddit|social|threads?|tiktok|instagram|youtube|twitter|linkedin|creators?|community|forums?|monitor\w*|posts?)\b/i],
+  ["workflows", /\b(workflows?|automat\w*|schedul\w*|recurring|every (?:day|week|morning|monday|tuesday|wednesday|thursday|friday)|recipes?|digest)\b/i],
+];
+
+// Groups for a request: core and analytics, what the words ask for, and
+// whatever the thread already used (its history refers to those tools).
+export function pickGroups(text: string, used: Iterable<string> = [], extra: Iterable<ToolGroup> = []): Set<ToolGroup> {
+  const out = new Set<ToolGroup>(["core", "analytics", ...extra]);
+  for (const [g, re] of WANTS) if (re.test(text)) out.add(g);
+  for (const n of used) out.add(groupOf(n));
+  return out;
+}
 
 // Not offered in chat: key management, billing, agent onboarding, webhook
 // and destination setup belong in settings, where a person sees what they
@@ -46,10 +93,24 @@ const FileIn = z.object({
   content: z.string().max(400_000),
 });
 const PageIn = z.object({ url: z.string().url() });
+const LoadIn = z.object({ groups: z.array(z.enum(TOOL_GROUPS)).min(1) });
 
 const MIME: Record<string, string> = { csv: "text/csv", md: "text/markdown", json: "application/json", html: "text/html", txt: "text/plain" };
 
-const EXTRA: ChatTool[] = [
+const EXTRA: Omit<ChatTool, "group">[] = [
+  {
+    name: "load_tools",
+    description: `Load more tools for the next step when the ones offered do not cover the request. Groups: ${TOOL_GROUPS.filter((g) => g !== "core" && g !== "analytics")
+      .map((g) => `${g} (${GROUP_HINT[g]})`)
+      .join("; ")}.`,
+    parameters: schemaOf(LoadIn),
+    cost: 0,
+    readOnly: true,
+    run: async (_ctx, input) => {
+      const { groups } = LoadIn.parse(input);
+      return { text: `Loaded: ${groups.join(", ")}. Those tools are available from the next step.` };
+    },
+  },
   {
     name: "make_chart",
     description: "Show a bar or line chart in the chat. Use it when a comparison or trend is easier to read as a picture than as a table. Pass the real numbers you got from other tools; never invent data.",
@@ -100,14 +161,16 @@ export async function chatTools(): Promise<ChatTool[]> {
     description: `${op.description}${op.write ? "" : " (read only)"}`,
     parameters: schemaOf(op.input),
     cost: LOOKUPS.has(op.name) ? CREDIT_COSTS.search_lookup : CREDIT_COSTS.ask_tool,
+    costNote: op.cost,
     readOnly: !op.write,
+    group: groupOf(op.name),
     run: async (ctx, input) => {
       const parsed = op.input.parse(input);
       const result = await op.run({ auth: { workspaceId: ctx.workspaceId, userId: ctx.userId, role: ctx.role }, projectHeader: ctx.projectId }, parsed);
       return { text: JSON.stringify(result, null, 1) };
     },
   }));
-  return [...fromOps, ...EXTRA];
+  return [...fromOps, ...EXTRA.map((t) => ({ ...t, group: "core" as const }))];
 }
 
 export async function projectName(projectId: string | null) {

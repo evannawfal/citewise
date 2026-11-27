@@ -29,6 +29,27 @@
       "when": 1795717853775,
       "tag": "0003_jam_parity",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795744214269,
+      "tag": "0004_drop_ask_add_usage_thread",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795744236119,
+      "tag": "0005_shared_limits_and_approvals",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795745001359,
+      "tag": "0006_llm_batches",
+      "breakpoints": true
     }
   ]
 }

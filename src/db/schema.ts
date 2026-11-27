@@ -9,10 +9,20 @@ import {
   index,
   uniqueIndex,
   primaryKey,
+  customType,
 } from "drizzle-orm/pg-core";
+import { decryptSecret, encryptSecret } from "../lib/secrets";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 const createdAt = () => ts("created_at").notNull().defaultNow();
+
+// Vendor tokens and signing secrets: AES-GCM on the way in, decrypted on
+// the way out, so a copy of the database alone does not hand them over.
+const secretText = customType<{ data: string; driverData: string }>({
+  dataType: () => "text",
+  toDriver: (v) => encryptSecret(v),
+  fromDriver: (v) => decryptSecret(v),
+});
 
 // ---------------------------------------------------------------------------
 // Access control (NF02). Every customer table carries workspace_id or
@@ -560,7 +570,7 @@ export const destinations = pgTable("destinations", {
   baseBranch: text("base_branch"),
   contentRoot: text("content_root"),
   publicRoutePattern: text("public_route_pattern"),
-  token: text("token"),
+  token: secretText("token"),
   format: text("format").$type<"md" | "mdx">().default("md"),
   status: text("status").$type<"connected" | "error" | "unchecked">().notNull().default("unchecked"),
   statusMessage: text("status_message"),
@@ -568,19 +578,8 @@ export const destinations = pgTable("destinations", {
 });
 
 // ---------------------------------------------------------------------------
-// Ask, notifications, webhooks, credits, jobs
+// Notifications, webhooks, credits, jobs
 // ---------------------------------------------------------------------------
-
-export const askMessages = pgTable("ask_messages", {
-  id: text("id").primaryKey(),
-  projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
-  userId: text("user_id"),
-  role: text("role").$type<"user" | "assistant">().notNull(),
-  content: text("content").notNull(),
-  sources: jsonb("sources").$type<{ answerId?: string; url?: string; label: string }[]>().notNull().default([]),
-  suggestedAction: jsonb("suggested_action").$type<{ kind: ActionKind; title: string; why: string } | null>(),
-  createdAt: createdAt(),
-});
 
 export type NotificationCategory = "action_required" | "error" | "status_update" | "insight" | "completion";
 
@@ -608,7 +607,7 @@ export const webhooks = pgTable("webhooks", {
   kind: text("kind").$type<"custom" | "slack">().notNull().default("custom"),
   name: text("name").notNull(),
   url: text("url").notNull(),
-  signingSecret: text("signing_secret").notNull(),
+  signingSecret: secretText("signing_secret").notNull(),
   categories: jsonb("categories").$type<NotificationCategory[]>().notNull(),
   enabled: boolean("enabled").notNull().default(true),
   lastStatus: integer("last_status"),
@@ -642,6 +641,8 @@ export const llmUsage = pgTable(
     id: text("id").primaryKey(),
     projectId: text("project_id"),
     purpose: text("purpose").notNull(),
+    // Set for chat agent steps, so a conversation's cost can be read back
+    threadId: text("thread_id"),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull(),
     cachedInputTokens: integer("cached_input_tokens").notNull().default(0),
@@ -778,7 +779,8 @@ export type ChatAttachment =
   | { kind: "file"; fileId: string; name: string; mime: string }
   | { kind: "action"; actionId: string; title: string }
   | { kind: "suggestion"; actionKind: ActionKind; title: string; why: string; addedActionId?: string }
-  | { kind: "evidence"; answers: { label: string; answerId: string }[] };
+  | { kind: "evidence"; answers: { label: string; answerId: string }[] }
+  | { kind: "approval"; approvalId: string; toolName: string; summary: string };
 
 export const chatThreads = pgTable(
   "chat_threads",
@@ -892,7 +894,7 @@ export const agentConnectSessions = pgTable("agent_connect_sessions", {
   userId: text("user_id"),
   projectId: text("project_id"),
   // Held only between approval and the agent's next poll
-  pendingKey: text("pending_key"),
+  pendingKey: secretText("pending_key"),
   expiresAt: ts("expires_at").notNull(),
   createdAt: createdAt(),
 });
@@ -935,8 +937,8 @@ export const googleConnections = pgTable("google_connections", {
   purpose: text("purpose").$type<"gmail" | "search_console">().notNull(),
   email: text("email").notNull(),
   scopes: text("scopes").notNull(),
-  refreshToken: text("refresh_token").notNull(),
-  accessToken: text("access_token"),
+  refreshToken: secretText("refresh_token").notNull(),
+  accessToken: secretText("access_token"),
   accessExpiresAt: ts("access_expires_at"),
   status: text("status").$type<"ok" | "revoked" | "error">().notNull().default("ok"),
   statusMessage: text("status_message"),
@@ -1219,3 +1221,74 @@ export const slideshows = pgTable("slideshows", {
   style: text("style").$type<"light" | "dark" | "accent">().notNull().default("light"),
   createdAt: createdAt(),
 });
+
+// ---------------------------------------------------------------------------
+// Shared limits: request counters and idempotency keys live in Postgres so
+// they hold across every server instance
+// ---------------------------------------------------------------------------
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  windowStart: integer("window_start").notNull(),
+  count: integer("count").notNull(),
+});
+
+export const idempotencyKeys = pgTable("idempotency_keys", {
+  key: text("key").primaryKey(),
+  fingerprint: text("fingerprint").notNull(),
+  status: integer("status").notNull().default(0),
+  body: jsonb("body"),
+  inFlight: boolean("in_flight").notNull().default(true),
+  createdAt: createdAt(),
+});
+
+// A tool call the chat agent wanted to make that sends, publishes, deletes
+// or spends. It runs only after a person approves it in the app.
+export const chatApprovals = pgTable(
+  "chat_approvals",
+  {
+    id: text("id").primaryKey(),
+    threadId: text("thread_id").notNull().references(() => chatThreads.id, { onDelete: "cascade" }),
+    workspaceId: text("workspace_id").notNull().references(() => workspaces.id, { onDelete: "cascade" }),
+    toolName: text("tool_name").notNull(),
+    input: jsonb("input").$type<Record<string, unknown>>().notNull(),
+    summary: text("summary").notNull(),
+    status: text("status").$type<"pending" | "approved" | "declined" | "done" | "failed">().notNull().default("pending"),
+    decidedBy: text("decided_by"),
+    decidedAt: ts("decided_at"),
+    result: text("result"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("chat_approvals_thread").on(t.threadId, t.createdAt)],
+);
+
+// Background labelling sent through the providers' batch APIs at half the
+// price. Items wait here until the next tick submits them; results come
+// back within hours and are applied the same way a direct call would be.
+export const llmBatches = pgTable("llm_batches", {
+  id: text("id").primaryKey(),
+  provider: text("provider").$type<"openai" | "anthropic">().notNull(),
+  providerBatchId: text("provider_batch_id").notNull(),
+  purpose: text("purpose").$type<"answer_labels" | "social_labels">().notNull(),
+  model: text("model").notNull(),
+  status: text("status").$type<"submitted" | "done" | "failed">().notNull().default("submitted"),
+  itemCount: integer("item_count").notNull(),
+  error: text("error"),
+  createdAt: createdAt(),
+  finishedAt: ts("finished_at"),
+});
+
+export const llmBatchItems = pgTable(
+  "llm_batch_items",
+  {
+    id: text("id").primaryKey(),
+    purpose: text("purpose").$type<"answer_labels" | "social_labels">().notNull(),
+    projectId: text("project_id").notNull().references(() => projects.id, { onDelete: "cascade" }),
+    // The answer for answer labels; for social labels the post ids are in payload
+    refId: text("ref_id").notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull().default({}),
+    batchId: text("batch_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("llm_batch_items_open").on(t.batchId, t.purpose)],
+);

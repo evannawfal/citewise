@@ -8,7 +8,7 @@ import { CREDIT_COSTS } from "@/lib/plans";
 import { Empty, Field, PageHeader, Panel, Status, Tag, cx, fmtAgo, fmtNum, inputClass } from "@/components/ui";
 import { CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { monitorCreate, monitorRun, monitorToggle, postReply, postStatus, postToPlan } from "../actions2";
+import { monitorCreate, monitorRun, monitorToggle, postReply, postStatus, postToPlan } from "../actions-social";
 
 export const metadata = { title: "Social" };
 

@@ -4,6 +4,7 @@ import { getDb, schema as s } from "@/db";
 import type { Stance } from "@/db/schema";
 import { id, sha256 } from "@/lib/ids";
 import { llmAvailable, llmJson } from "@/lib/llm";
+import type { BatchRequest } from "@/lib/batch";
 import { loadProjectContext, type ProjectContext } from "@/lib/data/context";
 import { findMatches, rankCompanies, sentenceAround, type TermMatch } from "./match";
 import { classifySource, domainOf, normalizeUrl, stripTracking } from "./urls";
@@ -39,12 +40,11 @@ const Enrichment = z.object({
 
 type CachedLabels = Omit<z.infer<typeof Enrichment>, "ambiguous"> & { factsHash: string; ambiguity: Record<string, boolean> };
 
-async function enrich(ctx: ProjectContext, text: string, prompt: string, named: string[], ambiguous: TermMatch[], projectId: string) {
+function enrichRequest(ctx: ProjectContext, text: string, prompt: string, named: string[], ambiguous: TermMatch[]) {
   const facts = ctx.brand.facts.map((f) => `- ${f.label}: ${f.value}`).join("\n") || "(none provided)";
-  return llmJson({
+  return {
     name: "answer_labels",
-    tier: "fast",
-    effort: "low",
+    effort: "low" as const,
     system:
       "You label AI assistant answers for a brand-visibility audit. Be literal: judge only what the answer says. " +
       "A company is 'recommended' when the answer advises choosing or seriously considering it (including being listed as a suggested option), " +
@@ -62,9 +62,61 @@ async function enrich(ctx: ProjectContext, text: string, prompt: string, named: 
       `Answer:\n"""\n${text.slice(0, 24000)}\n"""`,
     ].join("\n\n"),
     schema: Enrichment,
-    projectId,
-  });
+  };
 }
+
+async function enrich(ctx: ProjectContext, text: string, prompt: string, named: string[], ambiguous: TermMatch[], projectId: string) {
+  return llmJson({ ...enrichRequest(ctx, text, prompt, named, ambiguous), tier: "fast", projectId });
+}
+
+// What the model is asked about an answer, and the keys its labels are
+// cached under. Shared by the direct call and the batch.
+async function labelInputs(answerId: string, ctxIn?: ProjectContext) {
+  const db = await getDb();
+  const [a] = await db.select().from(s.answers).where(eq(s.answers.id, answerId));
+  if (!a || (a.status !== "succeeded" && a.status !== "succeeded_no_citations") || !a.text) return null;
+  const ctx = ctxIn ?? (await loadProjectContext(a.projectId));
+  const [pv] = await db.select().from(s.promptVersions).where(eq(s.promptVersions.id, a.promptVersionId));
+  const text = a.text;
+  const matches = findMatches(text, ctx.matchables, ctx.brand.notConfusedWith);
+  const ambiguous = matches.filter((m) => m.ambiguous);
+  const named = [...new Set(matches.filter((m) => !m.ambiguous).map((m) => m.name))];
+  const ambKeys = ambiguous.map((m) => `${m.name}|${sentenceAround(text, m.start, m.end).text}`);
+  const factsHash = sha256(JSON.stringify(ctx.brand.facts));
+  return { a, ctx, text, prompt: pv?.text ?? "", named, ambiguous, ambKeys, factsHash };
+}
+
+async function storeLabels(answerId: string, enrichment: z.infer<typeof Enrichment>, ambKeys: string[], factsHash: string) {
+  const db = await getDb();
+  const [hit] = await db.select().from(s.analysisCache).where(eq(s.analysisCache.answerId, answerId));
+  const cached = hit?.result as CachedLabels | undefined;
+  const ambiguity = { ...(cached?.factsHash === factsHash ? cached.ambiguity : {}) };
+  enrichment.ambiguous.forEach((x) => ambKeys[x.index] && (ambiguity[ambKeys[x.index]] = x.isCompanyReference));
+  // Keep stances for companies labelled earlier that this call did not cover
+  const prior = cached?.factsHash === factsHash ? cached.companies.filter((c) => !enrichment.companies.some((e) => e.name.toLowerCase() === c.name.toLowerCase())) : [];
+  const result: CachedLabels = { factsHash, companies: [...enrichment.companies, ...prior], otherBrands: enrichment.otherBrands, claims: enrichment.claims, ambiguity };
+  await db.insert(s.analysisCache).values({ answerId, result }).onConflictDoUpdate({ target: s.analysisCache.answerId, set: { result, createdAt: new Date() } });
+}
+
+// Answers from scheduled scans get rule labels at once and model labels
+// from the batch a few hours later: the batch result is stored in the
+// cache, and the answer is analyzed again, which now reads it from there.
+export const answerLabelBatch = {
+  build: async (item: { refId: string }): Promise<BatchRequest | null> => {
+    const li = await labelInputs(item.refId);
+    if (!li || li.ctx.project.isDemo) return null;
+    return { customId: item.refId, ...enrichRequest(li.ctx, li.text, li.prompt, li.named, li.ambiguous) };
+  },
+  apply: async (item: { refId: string }, out: unknown) => {
+    const li = await labelInputs(item.refId);
+    if (!li) return;
+    await storeLabels(item.refId, out as z.infer<typeof Enrichment>, li.ambKeys, li.factsHash);
+    await analyzeAnswer(item.refId, li.ctx);
+  },
+  fallback: async (item: { refId: string }) => {
+    await analyzeAnswer(item.refId);
+  },
+};
 
 // Price claims like "$29 per month" near the brand that disagree with the
 // supplied pricing fact. Used when no analysis model is configured.
@@ -85,7 +137,7 @@ function heuristicClaims(ctx: ProjectContext, text: string, brandMatches: TermMa
   return out;
 }
 
-export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext) {
+export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, opts: { defer?: boolean } = {}) {
   const db = await getDb();
   const [a] = await db.select().from(s.answers).where(eq(s.answers.id, answerId));
   if (!a || (a.status !== "succeeded" && a.status !== "succeeded_no_citations")) return;
@@ -98,6 +150,8 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext) {
   const ambiguous = matches.filter((m) => m.ambiguous);
   let enrichment: z.infer<typeof Enrichment> | null = null;
   let modelFailed = false;
+  // Model labels requested through the batch instead of now
+  let deferred = false;
   // Labels from the previous analysis: reviewer corrections always carry
   // over, and model labels survive a failed model call instead of being
   // downgraded to rule labels.
@@ -118,14 +172,12 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext) {
       if (covers) {
         // Labels from an earlier run still apply: no model call
         enrichment = { ...cached, ambiguous: ambKeys.map((k, index) => ({ index, isCompanyReference: cached.ambiguity[k] })) };
+      } else if (opts.defer) {
+        deferred = true;
+        await (await import("@/lib/batch")).queueBatchItem("answer_labels", a.projectId, a.id);
       } else {
         enrichment = await enrich(ctx, text, pv?.text ?? "", named, ambiguous, a.projectId);
-        const ambiguity = { ...(cached?.factsHash === factsHash ? cached.ambiguity : {}) };
-        enrichment.ambiguous.forEach((x) => ambKeys[x.index] && (ambiguity[ambKeys[x.index]] = x.isCompanyReference));
-        // Keep stances for companies labelled earlier that this call did not cover
-        const prior = cached?.factsHash === factsHash ? cached.companies.filter((c) => !enrichment!.companies.some((e) => e.name.toLowerCase() === c.name.toLowerCase())) : [];
-        const result: CachedLabels = { factsHash, companies: [...enrichment.companies, ...prior], otherBrands: enrichment.otherBrands, claims: enrichment.claims, ambiguity };
-        await db.insert(s.analysisCache).values({ answerId: a.id, result }).onConflictDoUpdate({ target: s.analysisCache.answerId, set: { result, createdAt: new Date() } });
+        await storeLabels(a.id, enrichment, ambKeys, factsHash);
       }
     } catch (e) {
       modelFailed = true;
@@ -204,7 +256,7 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext) {
   const brandMatches = matches.filter((m) => m.isBrand);
   // A failed model call leaves the existing flags alone. Claims a reviewer
   // already confirmed or dismissed are not raised again.
-  const keepFlags = modelFailed;
+  const keepFlags = modelFailed || deferred;
   const reviewed = keepFlags
     ? []
     : await db.select({ claim: s.accuracyFlags.claim }).from(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), sql`${s.accuracyFlags.status} <> 'open'`));

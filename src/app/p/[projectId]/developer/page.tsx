@@ -8,7 +8,7 @@ import { Notice, PageHeader, Panel, Pre, Tag, fmtAgo, inputClass } from "@/compo
 import { CopyButton, SubmitButton } from "@/components/client";
 import { Playground } from "@/components/playground";
 import { Flash } from "@/components/flash";
-import { createKey, revokeKey } from "../actions2";
+import { createKey, revokeKey } from "../actions-workspace";
 
 export const metadata = { title: "Developer" };
 

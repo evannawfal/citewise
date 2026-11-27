@@ -42,7 +42,7 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
   if (!platforms.length) throw new ConflictError("No connected answer engines. Add an API key for at least one platform in Settings.");
 
   const live = await db
-    .select({ promptId: s.prompts.id, versionId: s.prompts.currentVersionId })
+    .select({ promptId: s.prompts.id, versionId: s.prompts.currentVersionId, intent: s.prompts.intent })
     .from(s.prompts)
     .where(and(eq(s.prompts.projectId, projectId), eq(s.prompts.status, "active")));
   const promptRows = live.filter((p) => p.versionId);
@@ -58,7 +58,7 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
   const answerRows: (typeof s.answers.$inferInsert)[] = [];
   for (const p of promptRows)
     for (const platform of platforms)
-      for (let rep = 1; rep <= project.repetitions; rep++)
+      for (let rep = 1; rep <= repsFor(p.intent, project.repetitions); rep++)
         answerRows.push({ id: id("ans"), runId, projectId, promptId: p.promptId, promptVersionId: p.versionId!, platform, repetition: rep, status: "queued" });
 
   await db.transaction(async (tx) => {
@@ -76,6 +76,14 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
   });
   await enqueueMany("collect", answerRows.map((a) => ({ answerId: a.id })));
   return { runId, expectedTotal: answerRows.length, expectedMinutes: Math.max(1, Math.ceil(answerRows.length / 4 / 2)) };
+}
+
+// Repetitions steady the reading where it decides something: questions a
+// buyer asks while choosing. Awareness and use-case questions run once, so
+// three repetitions cost about half as much as tripling every prompt.
+export const REPEATED_INTENTS = ["purchase", "comparison", "alternatives"] as const;
+export function repsFor(intent: string, repetitions: number) {
+  return (REPEATED_INTENTS as readonly string[]).includes(intent) ? repetitions : 1;
 }
 
 // A queued vendor task we are waiting on, kept on the answer row so a retried
@@ -140,7 +148,10 @@ export async function collectAnswer(answerId: string, attempt: number, maxAttemp
       })
       .where(eq(s.answers.id, a.id));
     try {
-      await analyzeAnswer(a.id);
+      // Nobody is waiting on a scheduled scan, so its model labels go
+      // through the half-price batch and arrive within hours
+      const { batchEnabled } = await import("@/lib/batch");
+      await analyzeAnswer(a.id, undefined, { defer: run.trigger === "schedule" && batchEnabled() });
     } catch (e) {
       console.error(`[scan] analysis failed for ${a.id}`, e);
     }

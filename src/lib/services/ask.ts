@@ -4,7 +4,7 @@ import { getDb, schema as s } from "@/db";
 import type { ActionKind } from "@/db/schema";
 import { id, randomHex } from "@/lib/ids";
 import { llmJson } from "@/lib/llm";
-import { overview } from "@/lib/metrics";
+import { cachedOverview } from "@/lib/metrics";
 import { platformInfo } from "@/lib/platforms";
 import { rerank } from "@/lib/research";
 
@@ -12,6 +12,9 @@ const AskOut = z.object({
   needsTools: z
     .boolean()
     .describe("True when the question asks to do something, needs data not given here (contacts, campaigns, social posts, content drafts, settings), or needs the web. Then leave answer empty."),
+  toolGroups: z
+    .array(z.enum(["setup", "plan", "content", "outreach", "social", "workflows"]))
+    .describe("When needsTools is true: which kinds of tools the agent will need (setup: brand, competitors, prompts; plan: actions, research; content: drafts, publishing; outreach: contacts, email; social: posts, creators; workflows). Otherwise empty."),
   answer: z.string().describe("Markdown. Refer to evidence as [A1], [A2] matching the answer labels given."),
   usedAnswers: z.array(z.string()),
   suggestedAction: z
@@ -27,7 +30,7 @@ const words = (t: string) => new Set(t.toLowerCase().match(/[a-z0-9]{3,}/g) ?? [
 // when the question needs tools, and the agent takes over.
 export async function answerFromEvidence(projectId: string, question: string) {
   const db = await getDb();
-  const ov = await overview(projectId, { rangeDays: 30 });
+  const ov = await cachedOverview(projectId, 30);
   const since = new Date(Date.now() - 30 * 86_400_000);
   const rows = await db
     .select({ id: s.answers.id, platform: s.answers.platform, text: s.answers.text, prompt: s.promptVersions.text, observedAt: s.answers.observedAt })
@@ -69,9 +72,12 @@ export async function answerFromEvidence(projectId: string, question: string) {
     schema: AskOut,
     effort: "low",
     projectId,
+    // Hand-overs are logged apart, so the usage page shows how often this
+    // call is spent and then the agent runs anyway
+    purposeOf: (o) => (o.needsTools ? "ask_reply_handoff" : "ask_reply"),
   });
   const sources = labelled.filter((a) => out.usedAnswers.includes(a.label) || out.answer.includes(`[${a.label}]`)).map((a) => ({ answerId: a.id, label: a.label }));
-  return { needsTools: out.needsTools, answer: out.answer, sources, suggestedAction: out.suggestedAction };
+  return { needsTools: out.needsTools, toolGroups: out.toolGroups ?? [], answer: out.answer, sources, suggestedAction: out.suggestedAction };
 }
 
 // "Ask, then act": a suggestion from a chat answer becomes a plan item.

@@ -1,43 +1,73 @@
 import { NextResponse } from "next/server";
+import { eq, lt, sql } from "drizzle-orm";
+import { getDb, schema as s } from "@/db";
 import { randomHex } from "@/lib/ids";
 
-// Token buckets per key: reads 10/s (burst 30), writes 2/s (burst 10).
-const buckets = new Map<string, { tokens: number; at: number }>();
+// Fixed windows of 10 seconds per key: 100 reads and 20 writes. Counters
+// live in Postgres, so the limit holds across every server instance; if the
+// database is unreachable the request is let through.
+const WINDOW_S = 10;
+const LIMITS = { read: 100, write: 20, public: 10 };
 
-export function rateLimit(key: string, write: boolean) {
-  const rate = write ? 2 : 10;
-  const burst = write ? 10 : 30;
-  const k = `${key}:${write ? "w" : "r"}`;
-  const now = Date.now();
-  const b = buckets.get(k) ?? { tokens: burst, at: now };
-  b.tokens = Math.min(burst, b.tokens + ((now - b.at) / 1000) * rate);
-  b.at = now;
-  const ok = b.tokens >= 1;
-  if (ok) b.tokens -= 1;
-  buckets.set(k, b);
-  return { ok, limit: burst, remaining: Math.floor(b.tokens), reset: Math.ceil((burst - b.tokens) / rate), retryAfter: ok ? 0 : Math.ceil((1 - b.tokens) / rate) };
+export async function rateLimit(key: string, kind: boolean | keyof typeof LIMITS) {
+  const k = kind === true ? "write" : kind === false ? "read" : kind;
+  const limit = LIMITS[k];
+  const now = Math.floor(Date.now() / 1000);
+  const win = now - (now % WINDOW_S);
+  const reset = win + WINDOW_S - now;
+  try {
+    const db = await getDb();
+    const [row] = await db
+      .insert(s.rateLimits)
+      .values({ key: `${key}:${k}`, windowStart: win, count: 1 })
+      .onConflictDoUpdate({ target: s.rateLimits.key, set: { count: sql`case when ${s.rateLimits.windowStart} = ${win} then ${s.rateLimits.count} + 1 else 1 end`, windowStart: win } })
+      .returning({ count: s.rateLimits.count });
+    const used = row?.count ?? 1;
+    return { ok: used <= limit, limit, remaining: Math.max(0, limit - used), reset, retryAfter: used <= limit ? 0 : reset };
+  } catch (e) {
+    console.warn("[ratelimit] not checked:", (e as Error).message);
+    return { ok: true, limit, remaining: limit, reset, retryAfter: 0 };
+  }
+}
+
+// The client address as Vercel reports it.
+export function clientIp(headers: Headers) {
+  return headers.get("x-real-ip") ?? headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "anon";
 }
 
 // Same Idempotency-Key and same request within 24 h replays the first
-// success. Kept in memory: replay is best effort across restarts.
-const idem = new Map<string, { at: number; fingerprint: string; status: number; body: unknown; inFlight: boolean }>();
+// success. Stored in Postgres so a retry landing on another instance sees it.
+type IdemRow = { fingerprint: string; status: number; body: unknown; inFlight: boolean };
 
-export function idemGet(key: string) {
-  const v = idem.get(key);
-  if (v && Date.now() - v.at > 86_400_000) {
-    idem.delete(key);
+export async function idemGet(key: string): Promise<IdemRow | null> {
+  const db = await getDb();
+  const [v] = await db.select().from(s.idempotencyKeys).where(eq(s.idempotencyKeys.key, key));
+  if (!v) return null;
+  if (Date.now() - v.createdAt.getTime() > 86_400_000) {
+    await db.delete(s.idempotencyKeys).where(eq(s.idempotencyKeys.key, key));
     return null;
   }
-  return v ?? null;
+  return v;
 }
-export function idemStart(key: string, fingerprint: string) {
-  idem.set(key, { at: Date.now(), fingerprint, status: 0, body: null, inFlight: true });
+
+// False when another request already holds the key.
+export async function idemStart(key: string, fingerprint: string) {
+  const db = await getDb();
+  const got = await db.insert(s.idempotencyKeys).values({ key, fingerprint }).onConflictDoNothing().returning({ key: s.idempotencyKeys.key });
+  return got.length > 0;
 }
-export function idemFinish(key: string, status: number, body: unknown) {
-  const v = idem.get(key);
-  if (!v) return;
-  if (status >= 200 && status < 300) idem.set(key, { ...v, status, body, inFlight: false });
-  else idem.delete(key);
+
+export async function idemFinish(key: string, status: number, body: unknown) {
+  const db = await getDb();
+  if (status >= 200 && status < 300) await db.update(s.idempotencyKeys).set({ status, body: body ?? null, inFlight: false }).where(eq(s.idempotencyKeys.key, key));
+  else await db.delete(s.idempotencyKeys).where(eq(s.idempotencyKeys.key, key));
+}
+
+export async function purgeLimits() {
+  const db = await getDb();
+  const now = Math.floor(Date.now() / 1000);
+  await db.delete(s.rateLimits).where(lt(s.rateLimits.windowStart, now - 3600));
+  await db.delete(s.idempotencyKeys).where(lt(s.idempotencyKeys.createdAt, new Date(Date.now() - 86_400_000)));
 }
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}, requestId = `req_${randomHex(8)}`) {

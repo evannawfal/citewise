@@ -9,7 +9,7 @@ import { Empty, PageHeader, Panel, Status, fmtDate } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Composer } from "@/components/widgets";
 import { Flash } from "@/components/flash";
-import { workflowDesign, workflowFromRecipe } from "../actions2";
+import { workflowDesign, workflowFromRecipe } from "../actions-workflows";
 
 export const metadata = { title: "Workflows" };
 

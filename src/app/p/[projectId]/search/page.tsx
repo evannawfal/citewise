@@ -7,7 +7,7 @@ import { listSites, topQueries } from "@/lib/gsc";
 import { Empty, PageHeader, Panel, fmtAgo, fmtNum, selectClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { gscPickSite, gscSync, suggestPrompts } from "../actions2";
+import { gscPickSite, gscSync, suggestPrompts } from "../actions-search";
 
 export const metadata = { title: "Search Console" };
 

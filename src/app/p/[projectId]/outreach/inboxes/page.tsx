@@ -6,7 +6,7 @@ import { googleConnectConfigured } from "@/lib/google";
 import { Empty, Field, PageHeader, Panel, Status, inputClass, selectClass, textareaClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { inboxRemove, inboxSettings } from "../../actions2";
+import { inboxRemove, inboxSettings } from "../../actions-outreach";
 import { OutreachTabs } from "../tabs";
 
 export const metadata = { title: "Sending inboxes" };

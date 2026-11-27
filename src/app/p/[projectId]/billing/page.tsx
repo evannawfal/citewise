@@ -10,7 +10,7 @@ import { SubmitButton } from "@/components/client";
 import { SmallChart } from "@/components/widgets";
 import { Flash } from "@/components/flash";
 import { planSettingsAction } from "../actions";
-import { billingCheckout, billingPortal, billingTopup } from "../actions2";
+import { billingCheckout, billingPortal, billingTopup } from "../actions-workspace";
 
 export const metadata = { title: "Billing and usage" };
 

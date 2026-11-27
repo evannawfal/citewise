@@ -9,7 +9,7 @@ import { Empty, Field, PageHeader, Panel, Status, inputClass, selectClass } from
 import { SubmitButton } from "@/components/client";
 import { CsvDrop } from "@/components/widgets";
 import { Flash } from "@/components/flash";
-import { contactsAdd, contactsBulk, contactsImport, leadsFind, leadsSearch } from "../../actions2";
+import { contactsAdd, contactsBulk, contactsImport, leadsFind, leadsSearch } from "../../actions-outreach";
 import { OutreachTabs } from "../tabs";
 
 export const metadata = { title: "Contacts" };

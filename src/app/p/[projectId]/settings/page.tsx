@@ -96,7 +96,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
                     ))}
                   </select>
                 </Field>
-                <Field label="Repetitions per prompt" hint="Answers vary between calls; 3 gives a 2-of-3 reading.">
+                <Field label="Repetitions per prompt" hint="Answers vary between calls; 3 gives a 2-of-3 reading. Applies to purchase, comparison and alternatives prompts; the rest run once.">
                   <select name="repetitions" defaultValue={String(project.repetitions)} className={selectClass}>
                     {[1, 2, 3].map((n) => (
                       <option key={n}>{n}</option>

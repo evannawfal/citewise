@@ -7,7 +7,7 @@ import { campaignStats } from "@/lib/outreach/campaigns";
 import { Field, PageHeader, Panel, Status, Tag, fmtDate, inputClass, textareaClass } from "@/components/ui";
 import { AutoRefresh, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { campaignApprove, campaignStatus, campaignUpdate, messageEdit } from "../../../actions2";
+import { campaignApprove, campaignStatus, campaignUpdate, messageEdit } from "../../../actions-outreach";
 import { OutreachTabs } from "../../tabs";
 
 export const metadata = { title: "Campaign" };
@@ -25,7 +25,7 @@ export default async function Campaign({ params, searchParams }: { params: Promi
   if (!c) notFound();
   const [msgs, boxes, stats] = await Promise.all([
     db.select({ m: s.outreachMessages, c: s.contacts }).from(s.outreachMessages).innerJoin(s.contacts, eq(s.contacts.id, s.outreachMessages.contactId)).where(eq(s.outreachMessages.campaignId, campaignId)).orderBy(asc(s.outreachMessages.step), asc(s.outreachMessages.createdAt)),
-    db.select().from(s.inboxes).where(eq(s.inboxes.workspaceId, session.workspaceId)),
+    (await import("@/lib/outreach/campaigns")).inboxesFor(session.workspaceId, session),
     campaignStats(campaignId),
   ]);
   const filter = sp.status;
@@ -154,8 +154,8 @@ export default async function Campaign({ params, searchParams }: { params: Promi
             <fieldset className="grid gap-1">
               <legend className="text-[12px] font-medium text-ink-2 mb-1">Send from</legend>
               {boxes.map((b) => (
-                <label key={b.id} className="flex items-center gap-2 text-[13px]">
-                  <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={c.inboxIds.includes(b.id)} className="accent-[#1b1b18]" />
+                <label key={b.id} className={b.usable ? "flex items-center gap-2 text-[13px]" : "flex items-center gap-2 text-[13px] text-ink-3"} title={b.usable ? undefined : "Only the person who connected this inbox, or an admin, can change this"}>
+                  <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={c.inboxIds.includes(b.id)} disabled={!b.usable} className="accent-[#1b1b18]" />
                   {b.sendAs ?? b.email}
                 </label>
               ))}

@@ -8,7 +8,7 @@ import { AutoRefresh, SubmitButton } from "@/components/client";
 import { SmallChart } from "@/components/widgets";
 import { WorkflowEditor, type PaletteItem } from "@/components/workflow-editor";
 import { Flash } from "@/components/flash";
-import { runControl, workflowDelete, workflowRun, workflowSaveSteps, workflowToggle } from "../../actions2";
+import { runControl, workflowDelete, workflowRun, workflowSaveSteps, workflowToggle } from "../../actions-workflows";
 
 export const metadata = { title: "Workflow" };
 

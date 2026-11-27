@@ -47,6 +47,29 @@ export async function createInbox(workspaceId: string, connectionId: string) {
 
 // --- Campaigns and drafts ---------------------------------------------------------
 
+// A connected inbox is someone's own mailbox: only that person or a
+// workspace admin can change it, put it on a campaign or send from it.
+export type Actor = { userId: string; role: string };
+
+export async function assertCanUseInboxes(workspaceId: string, actor: Actor, inboxIds: string[]) {
+  if (!inboxIds.length || actor.role === "owner" || actor.role === "admin") return;
+  const db = await getDb();
+  const rows = await db
+    .select({ id: s.inboxes.id, email: s.inboxes.email, owner: s.googleConnections.userId })
+    .from(s.inboxes)
+    .innerJoin(s.googleConnections, eq(s.googleConnections.id, s.inboxes.connectionId))
+    .where(and(inArray(s.inboxes.id, inboxIds), eq(s.inboxes.workspaceId, workspaceId)));
+  const theirs = rows.filter((r) => r.owner !== actor.userId);
+  if (theirs.length) throw new OutreachError(`Only the person who connected ${theirs.map((r) => r.email).join(", ")}, or an admin, can use ${theirs.length === 1 ? "that inbox" : "those inboxes"}.`);
+}
+
+// The workspace's inboxes, each marked with whether this person may use it.
+export async function inboxesFor(workspaceId: string, actor: Actor) {
+  const db = await getDb();
+  const rows = await db.select({ b: s.inboxes, owner: s.googleConnections.userId }).from(s.inboxes).innerJoin(s.googleConnections, eq(s.googleConnections.id, s.inboxes.connectionId)).where(eq(s.inboxes.workspaceId, workspaceId));
+  return rows.map((r) => ({ ...r.b, usable: actor.role === "owner" || actor.role === "admin" || r.owner === actor.userId }));
+}
+
 export async function createCampaign(projectId: string, input: { name: string; goal: string; actionId?: string | null; subjectTemplate?: string; bodyTemplate?: string; voiceSample?: string; followUpDays?: number | null; followUpTemplate?: string; inboxIds?: string[] }) {
   const db = await getDb();
   const cid = id("cmp");
@@ -140,10 +163,11 @@ export async function editMessage(messageId: string, patch: { subject?: string; 
 
 // Approve drafts. The verification gate runs here: invalid addresses are
 // skipped, unknown ones are checked first when a verifier is configured.
-export async function approve(campaignId: string, messageIds: string[] | "all") {
+export async function approve(campaignId: string, messageIds: string[] | "all", actor: Actor) {
   const db = await getDb();
-  const [cmp] = await db.select().from(s.campaigns).where(eq(s.campaigns.id, campaignId));
+  const [cmp] = await db.select({ c: s.campaigns, workspaceId: s.projects.workspaceId }).from(s.campaigns).innerJoin(s.projects, eq(s.projects.id, s.campaigns.projectId)).where(eq(s.campaigns.id, campaignId)).then((r) => r.map((x) => ({ ...x.c, workspaceId: x.workspaceId })));
   if (!cmp.inboxIds.length) throw new OutreachError("Pick at least one sending inbox for this campaign first.");
+  await assertCanUseInboxes(cmp.workspaceId, actor, cmp.inboxIds);
   const rows = await db
     .select({ m: s.outreachMessages, c: s.contacts })
     .from(s.outreachMessages)

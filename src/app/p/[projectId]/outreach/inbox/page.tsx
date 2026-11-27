@@ -5,7 +5,7 @@ import { getDb, schema as s } from "@/db";
 import { Empty, PageHeader, Panel, cx, fmtAgo, fmtDate } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { inboxSyncNow } from "../../actions2";
+import { inboxSyncNow } from "../../actions-outreach";
 import { OutreachTabs } from "../tabs";
 
 export const metadata = { title: "Inbox" };

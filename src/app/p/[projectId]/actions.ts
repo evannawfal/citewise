@@ -21,26 +21,7 @@ import { loadProjectContext } from "@/lib/data/context";
 import { CADENCE_DAYS } from "@/lib/plans";
 import { rerank } from "@/lib/research";
 import { REAL_PLATFORMS } from "@/lib/platforms";
-
-const path = (pid: string, sub = "") => `/p/${pid}${sub}`;
-
-function done(pid: string, sub: string, msg?: string, tone: "ok" | "error" = "ok"): never {
-  revalidatePath(path(pid), "layout");
-  const q = msg ? `?${tone === "ok" ? "ok" : "notice"}=${encodeURIComponent(msg)}` : "";
-  redirect(path(pid, sub) + q);
-}
-
-async function guard<T>(pid: string, sub: string, fn: () => Promise<T>, okMsg?: string | ((r: T) => string)): Promise<never> {
-  await requireProject(pid);
-  let r: T;
-  try {
-    r = await fn();
-  } catch (e) {
-    if ((e as { digest?: string }).digest?.startsWith("NEXT_REDIRECT")) throw e;
-    done(pid, sub, (e as Error).message, "error");
-  }
-  done(pid, sub, typeof okMsg === "function" ? okMsg(r!) : okMsg);
-}
+import { done, guard, list, projectPath, str } from "@/lib/action-helpers";
 
 // Server actions are callable with any arguments, so every id passed in is
 // checked against the project the caller was authorized for (NF02).
@@ -56,14 +37,7 @@ async function ownChange(pid: string, changeId: string) {
   if (!c) throw new Error("No such change in this project.");
 }
 
-async function ownContent(pid: string, contentId: string) {
-  const db = await getDb();
-  const [c] = await db.select({ id: s.content.id }).from(s.content).where(and(eq(s.content.id, contentId), eq(s.content.projectId, pid)));
-  if (!c) throw new Error("No such draft in this project.");
-}
 
-const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
-const list = (v: string) => v.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
 
 // --- Scans -----------------------------------------------------------------
 export async function runScan(pid: string) {
@@ -284,11 +258,6 @@ export async function discardChangeAction(pid: string, actionId: string, changeI
 }
 
 // --- Content ---------------------------------------------------------------
-export async function publishContentAction(pid: string, contentId: string) {
-  const { session } = await requireProject(pid);
-  return guard(pid, `/content/${contentId}`, async () => (await ownContent(pid, contentId), ex.publishContentToGithub(contentId, session.email)), (pr) => `Pull request opened: ${pr.url}`);
-}
-
 export async function contentEditAction(pid: string, contentId: string, fd: FormData) {
   return guard(pid, `/content/${contentId}`, async () => {
     const db = await getDb();
@@ -308,18 +277,16 @@ export async function saveRevisionAction(pid: string, contentId: string, fd: For
     const [prev] = c.currentRevisionId ? await db.select().from(s.contentRevisions).where(eq(s.contentRevisions.id, c.currentRevisionId)) : [];
     const { storeRevision } = await import("@/lib/content/opportunities");
     const r = await storeRevision(contentId, { title: str(fd, "title") || c.title, metaDescription: str(fd, "description") || prev?.frontmatter.description || null, slug: c.slug, keywords: [], bodyMarkdown: str(fd, "body") }, "user", { plan: prev?.plan ?? null, sources: prev?.sources ?? [] });
-    if (c.state === "published") await db.update(s.content).set({ state: "published" }).where(eq(s.content.id, contentId));
     return r;
   }, (r) => (r.needsReview ? "Saved. The linter found something to fix before publishing." : "Saved as a new revision."));
 }
 
-export async function contentStateAction(pid: string, contentId: string, state: "discarded" | "draft" | "published", fd?: FormData) {
-  const { session } = await requireProject(pid);
+// Going live is recorded only by markPublished (contentMarkPublished), which
+// writes the publication record; this covers discarding and back to draft.
+export async function contentStateAction(pid: string, contentId: string, state: "discarded" | "draft") {
   return guard(pid, `/content/${contentId}`, async () => {
     const db = await getDb();
-    const url = fd ? str(fd, "url") : "";
-    const [c] = await db.update(s.content).set({ state, publishedUrl: url || undefined, updatedAt: new Date() }).where(and(eq(s.content.id, contentId), eq(s.content.projectId, pid))).returning();
-    if (state === "published" && c?.actionId) await ex.completeAction(c.actionId, session.email, url || c.publishedUrl || c.prUrl);
+    await db.update(s.content).set({ state, updatedAt: new Date() }).where(and(eq(s.content.id, contentId), eq(s.content.projectId, pid)));
   });
 }
 
@@ -401,16 +368,16 @@ export async function webhookAction(pid: string, webhookId: string, op: "delete"
     if (!h) throw new Error("Webhook not found");
     if (op === "delete") await db.delete(s.webhooks).where(where);
     if (op === "toggle") await db.update(s.webhooks).set({ enabled: !h.enabled }).where(where);
-    if (op === "test") await notify({ workspaceId: session.workspaceId, projectId: pid, category: h.categories[0] ?? "status_update", eventType: "geo.test", title: "Test notification", message: "Webhook delivery from Citewise is working.", href: path(pid, "/integrations") });
+    if (op === "test") await notify({ workspaceId: session.workspaceId, projectId: pid, category: h.categories[0] ?? "status_update", eventType: "geo.test", title: "Test notification", message: "Webhook delivery from Citewise is working.", href: projectPath(pid, "/integrations") });
   }, op === "test" ? "Test notification queued." : undefined);
 }
 
 export async function createApiKeyAction(pid: string, fd: FormData) {
   const { session } = await requireProject(pid);
   const secret = await issueApiKey(session.workspaceId, session.userId, str(fd, "name") || "API key");
-  revalidatePath(path(pid, "/integrations"));
+  revalidatePath(projectPath(pid, "/integrations"));
   // Shown once; never stored in plain form
-  redirect(path(pid, `/integrations?newKey=${encodeURIComponent(secret)}`));
+  redirect(projectPath(pid, `/integrations?newKey=${encodeURIComponent(secret)}`));
 }
 
 export async function revokeApiKeyAction(pid: string, keyId: string) {

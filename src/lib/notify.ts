@@ -4,6 +4,7 @@ import { getDb, schema as s } from "@/db";
 import type { Channel, NotificationCategory } from "@/db/schema";
 import { id } from "@/lib/ids";
 import { enqueue } from "@/lib/jobs/queue";
+import { assertPublicUrl, safeFetch } from "@/lib/net";
 
 export type NotifyInput = {
   workspaceId: string;
@@ -50,6 +51,7 @@ export async function rulesFor(workspaceId: string, userId: string) {
 export async function updateRule(workspaceId: string, userId: string, category: NotificationCategory, patch: Partial<Pick<typeof s.notificationRules.$inferInsert, "channels" | "isActive" | "batchingEnabled" | "batchWindowMinutes" | "quietHoursStart" | "quietHoursEnd" | "quietHoursTimezone">>) {
   await rulesFor(workspaceId, userId);
   const db = await getDb();
+  if (patch.channels) patch = { ...patch, channels: patch.channels.filter((c) => c !== "custom_webhook") };
   await db.update(s.notificationRules).set(patch).where(and(eq(s.notificationRules.workspaceId, workspaceId), eq(s.notificationRules.userId, userId), eq(s.notificationRules.category, category)));
 }
 
@@ -89,7 +91,8 @@ export async function notify(n: NotifyInput) {
   const nid = id("ntf");
   await db.insert(s.notifications).values({ id: nid, workspaceId: n.workspaceId, projectId: n.projectId ?? null, category: n.category, eventType: n.eventType, title: n.title, message: n.message, href: n.href ?? null, data: n.data ?? {} });
 
-  // Workspace webhooks (Slack incoming webhooks and signed custom webhooks)
+  // Workspace webhooks (a shared Slack channel, or a signed endpoint) route
+  // by their own categories; people's rules route their own channels below
   const hooks = await db.select().from(s.webhooks).where(and(eq(s.webhooks.workspaceId, n.workspaceId), eq(s.webhooks.enabled, true)));
   for (const h of hooks) if (h.categories.includes(n.category)) await enqueue("deliver_notification", { notificationId: nid, webhookId: h.id }, { maxAttempts: 5 });
 
@@ -152,7 +155,7 @@ export async function deliver(notificationId: string, webhookId: string) {
     headers["x-citewise-timestamp"] = String(ts);
     headers["x-citewise-signature"] = sign(h.signingSecret, ts, body);
   }
-  const res = await fetch(h.url, { method: "POST", headers, body, signal: AbortSignal.timeout(10_000) });
+  const res = await safeFetch(h.url, { method: "POST", headers, body, signal: AbortSignal.timeout(10_000), httpsOnly: true, maxRedirects: 0 });
   await db.update(s.webhooks).set({ lastStatus: res.status, lastDeliveredAt: new Date() }).where(eq(s.webhooks.id, h.id));
   if (!res.ok) throw new Error(`Webhook ${h.id} answered ${res.status}`);
 }
@@ -195,16 +198,11 @@ export async function flushOutbox() {
   }
 }
 
-// Refuse private, loopback and metadata addresses for webhook targets.
+// Refuse private, loopback and metadata addresses for webhook targets. The
+// name is resolved and checked again when each delivery connects.
 export function isPublicHttpsUrl(raw: string): boolean {
   try {
-    const u = new URL(raw);
-    if (u.protocol !== "https:") return false;
-    const h = u.hostname.toLowerCase();
-    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return false;
-    if (/^(10\.|127\.|169\.254\.|192\.168\.|0\.)/.test(h)) return false;
-    if (/^172\.(1[6-9]|2\d|3[01])\./.test(h)) return false;
-    if (h.startsWith("[") || h === "metadata.google.internal") return false;
+    assertPublicUrl(raw, { httpsOnly: true });
     return true;
   } catch {
     return false;

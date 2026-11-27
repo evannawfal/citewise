@@ -20,9 +20,15 @@ export const CREDIT_COSTS = {
   prompt_suggestions: 0,
 } as const;
 
+// Chat is priced by the model time it uses: a message costs at least
+// ask_message, and long ones 1 credit per this many dollars of model cost
+// (credits sell for $0.017 to $0.024).
+export const CHAT_USD_PER_CREDIT = 0.01;
+export const chatCredits = (modelUsd: number) => Math.max(CREDIT_COSTS.ask_message, Math.ceil(modelUsd / CHAT_USD_PER_CREDIT - 1e-9));
+
 // What each credit price covers, for the pricing endpoint and the usage page
 export const CREDIT_COST_NOTES: { action: string; credits: number | string; description: string }[] = [
-  { action: "Message the agent", credits: CREDIT_COSTS.ask_message, description: "Each chat message you send" },
+  { action: "Message the agent", credits: `${CREDIT_COSTS.ask_message} or more`, description: "Each chat message you send. Long answers cost 1 credit per cent of model time used" },
   { action: "Each tool the agent runs", credits: CREDIT_COSTS.ask_tool, description: "Reads, lookups and changes the agent makes while answering" },
   { action: "Search or lookup", credits: CREDIT_COSTS.search_lookup, description: "Web search, person lookup, social search run by the agent" },
   { action: "Lead with verified email", credits: CREDIT_COSTS.lead_verified_email, description: "Only charged when the address verifies" },

@@ -14,7 +14,7 @@ import { Notice, PageHeader, Panel, Status, Tag, fmtDate, inputClass, fmtPct } f
 import { AutoRefresh, CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
 import * as A from "../../actions";
-import * as A2 from "../../actions2";
+import { sendActionToAgent } from "../../actions-content";
 
 export const metadata = { title: "Action" };
 
@@ -269,7 +269,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                       </SubmitButton>
                     </form>
                   )}
-                  <form action={A2.sendActionToAgent.bind(null, projectId, a.id)}>
+                  <form action={sendActionToAgent.bind(null, projectId, a.id)}>
                     <SubmitButton className="w-full" disabled={!llmAvailable()} pendingText="Starting">
                       Send to the Citewise agent
                     </SubmitButton>

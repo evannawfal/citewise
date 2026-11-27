@@ -2,7 +2,7 @@ import Link from "next/link";
 import { and, eq, sql } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { latestRuns, activePlatforms } from "@/lib/scans";
+import { latestRuns, activePlatforms, repsFor } from "@/lib/scans";
 import { platformInfo, REAL_PLATFORMS, platformConfigured } from "@/lib/platforms";
 import { promptCap } from "@/lib/services/prompts";
 import { Empty, PageHeader, Panel, Status, fmtDate } from "@/components/ui";
@@ -38,6 +38,8 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
   const platforms = activePlatforms(project);
   const missing = project.isDemo ? [] : project.platforms.filter((p) => !platformConfigured(p));
   const running = runs.some((r) => r.status === "queued" || r.status === "running");
+  const active = await (await getDb()).select({ intent: s.prompts.intent }).from(s.prompts).where(and(eq(s.prompts.projectId, projectId), eq(s.prompts.status, "active")));
+  const perScan = active.reduce((n, p) => n + repsFor(p.intent, project.repetitions), 0) * platforms.length;
 
   return (
     <>
@@ -45,7 +47,7 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
       <AutoRefresh active={running} />
       <PageHeader
         title="Scans"
-        sub={`Each scan freezes the prompt wording, engines, model and settings, so scans with the same setup can be compared. ${cap.occupied} prompts × ${platforms.length} engines × ${project.repetitions} ${project.repetitions === 1 ? "repetition" : "repetitions"} = ${cap.occupied * platforms.length * project.repetitions} answers per scan.`}
+        sub={`Each scan freezes the prompt wording, engines, model and settings, so scans with the same setup can be compared. ${cap.occupied} prompts × ${platforms.length} engines${project.repetitions > 1 ? `, with ${project.repetitions} repetitions for purchase, comparison and alternatives prompts,` : ""} = ${perScan} answers per scan.`}
       />
       {missing.length > 0 && (
         <Panel className="mb-4">

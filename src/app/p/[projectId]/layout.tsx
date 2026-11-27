@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { requireProject, workspaceProjects } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { Nav, MobileNav } from "@/components/nav";
@@ -18,18 +18,21 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const { projectId } = await params;
   const { session, project } = await requireProject(projectId);
   const db = await getDb();
-  const [projects, credits, [running], [openActions], [openFlags], [drafts], [newPosts], [toApprove], [waitingRuns], [unread]] = await Promise.all([
+  // The sidebar badges in one round trip instead of seven
+  const [projects, credits, [running], counts] = await Promise.all([
     workspaceProjects(session.workspaceId),
     balance(session.workspaceId),
     db.select().from(s.visibilityRuns).where(and(eq(s.visibilityRuns.projectId, projectId), inArray(s.visibilityRuns.status, ["queued", "running"]))).orderBy(desc(s.visibilityRuns.createdAt)).limit(1),
-    db.select({ n: count() }).from(s.actions).where(and(eq(s.actions.projectId, projectId), eq(s.actions.status, "suggested"))),
-    db.select({ n: count() }).from(s.accuracyFlags).where(and(eq(s.accuracyFlags.projectId, projectId), eq(s.accuracyFlags.status, "open"))),
-    db.select({ n: count() }).from(s.content).where(and(eq(s.content.projectId, projectId), eq(s.content.state, "draft"))),
-    db.select({ n: count() }).from(s.socialPosts).where(and(eq(s.socialPosts.projectId, projectId), eq(s.socialPosts.status, "new"), eq(s.socialPosts.intent, "asking_for_recommendation"))),
-    db.select({ n: count() }).from(s.outreachMessages).innerJoin(s.campaigns, eq(s.campaigns.id, s.outreachMessages.campaignId)).where(and(eq(s.campaigns.projectId, projectId), eq(s.outreachMessages.status, "draft"))),
-    db.select({ n: count() }).from(s.workflowRuns).where(and(eq(s.workflowRuns.projectId, projectId), eq(s.workflowRuns.status, "waiting_approval"))),
-    db.select({ n: count() }).from(s.notifications).where(and(eq(s.notifications.workspaceId, session.workspaceId), isNull(s.notifications.readAt))),
+    db.execute<{ actions: number; flags: number; drafts: number; posts: number; approve: number; runs: number; unread: number }>(sql`select
+      (select count(*) from ${s.actions} where ${s.actions.projectId} = ${projectId} and ${s.actions.status} = 'suggested')::int as actions,
+      (select count(*) from ${s.accuracyFlags} where ${s.accuracyFlags.projectId} = ${projectId} and ${s.accuracyFlags.status} = 'open')::int as flags,
+      (select count(*) from ${s.content} where ${s.content.projectId} = ${projectId} and ${s.content.state} = 'draft')::int as drafts,
+      (select count(*) from ${s.socialPosts} where ${s.socialPosts.projectId} = ${projectId} and ${s.socialPosts.status} = 'new' and ${s.socialPosts.intent} = 'asking_for_recommendation')::int as posts,
+      (select count(*) from ${s.outreachMessages} join ${s.campaigns} on ${s.campaigns.id} = ${s.outreachMessages.campaignId} where ${s.campaigns.projectId} = ${projectId} and ${s.outreachMessages.status} = 'draft')::int as approve,
+      (select count(*) from ${s.workflowRuns} where ${s.workflowRuns.projectId} = ${projectId} and ${s.workflowRuns.status} = 'waiting_approval')::int as runs,
+      (select count(*) from ${s.notifications} where ${s.notifications.workspaceId} = ${session.workspaceId} and ${s.notifications.readAt} is null)::int as unread`),
   ]);
+  const c = (counts as unknown as { rows?: Record<string, number>[] }).rows?.[0] ?? (counts as unknown as Record<string, number>[])[0] ?? {};
   const progress = running ? await runProgress(running.id) : null;
   const platforms = activePlatforms(project);
   const runScanBound = runScan.bind(null, projectId);
@@ -41,7 +44,7 @@ export default async function ProjectLayout({ children, params }: { children: Re
           <Logo />
         </div>
         <ProjectSwitcher current={{ id: project.id, name: project.name, domain: project.domain }} projects={projects.map((p) => ({ id: p.id, name: p.name, domain: p.domain, isDemo: p.isDemo }))} />
-        <Nav projectId={projectId} counts={{ "/plan": Number(openActions.n), "/accuracy": Number(openFlags.n), "/content": Number(drafts.n), "/social": Number(newPosts.n), "/outreach": Number(toApprove.n), "/workflows": Number(waitingRuns.n), "/notifications": Number(unread.n) }} />
+        <Nav projectId={projectId} counts={{ "/plan": Number(c.actions ?? 0), "/accuracy": Number(c.flags ?? 0), "/content": Number(c.drafts ?? 0), "/social": Number(c.posts ?? 0), "/outreach": Number(c.approve ?? 0), "/workflows": Number(c.runs ?? 0), "/notifications": Number(c.unread ?? 0) }} />
         <div className="mt-auto px-2 grid gap-3 text-[12px]">
           <Link href={`/p/${projectId}/billing`} className="flex items-center justify-between text-ink-2 hover:text-ink">
             <span>Work credits</span>

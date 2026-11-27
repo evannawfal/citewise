@@ -11,7 +11,7 @@ import { id } from "@/lib/ids";
 export type ExternalChannel = Exclude<Channel, "chat" | "custom_webhook">;
 
 export const CHANNELS: { id: ExternalChannel; label: string; env: string[]; how: string }[] = [
-  { id: "email", label: "Email", env: ["RESEND_API_KEY", "EMAIL_FROM"], how: "Notifications go to your sign-in address. Reply to any Citewise email to talk to the agent (needs inbound email)." },
+  { id: "email", label: "Email", env: ["RESEND_API_KEY", "EMAIL_FROM"], how: `Notifications go to your sign-in address. To talk to the agent by email, send link CODE from your own address to ${process.env.EMAIL_REPLY_TO ?? "the Citewise inbound address"}` },
   { id: "slack", label: "Slack", env: ["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET"], how: "Send the Citewise app a direct message: link CODE" },
   { id: "discord", label: "Discord", env: ["DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "DISCORD_APPLICATION_ID"], how: "Run /citewise link CODE in any server with the bot, or in a DM" },
   { id: "telegram", label: "Telegram", env: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"], how: "Open the bot and send /start CODE" },
@@ -158,14 +158,10 @@ export async function handleInbound(msg: Inbound): Promise<string | null> {
     .where(and(eq(s.channelConnections.channel, msg.channel), eq(s.channelConnections.externalId, msg.externalId), eq(s.channelConnections.status, "linked")))
     .orderBy(desc(s.channelConnections.createdAt))
     .limit(1);
-  let workspaceId = conn?.workspaceId;
-  let userId = conn?.userId;
-  if (!conn && msg.channel === "email") {
-    // Email is matched by the sender's sign-in address
-    const [u] = await db.select({ u: s.users, m: s.memberships }).from(s.users).innerJoin(s.memberships, eq(s.memberships.userId, s.users.id)).where(eq(s.users.email, msg.externalId.toLowerCase())).limit(1);
-    workspaceId = u?.m.workspaceId;
-    userId = u?.u.id;
-  }
+  // Every app, email included, needs the one-time code first: an address
+  // alone never identifies a member
+  const workspaceId = conn?.workspaceId;
+  const userId = conn?.userId;
   if (!workspaceId || !userId) return "This account is not linked yet. Open Citewise, go to Messaging, and send the code it shows.";
 
   // One conversation per app and person, continued for 12 hours
@@ -187,6 +183,26 @@ export async function handleInbound(msg: Inbound): Promise<string | null> {
   } catch (e) {
     return (e as Error).message;
   }
+}
+
+// Inbound mail is trusted only when the receiving server checked it: DMARC
+// pass, a DKIM signature from the From domain, or SPF pass for an envelope
+// sender in the same domain. Postmark reports these in Authentication-Results
+// (and SpamAssassin's X-Spam-Tests); other providers add the same headers.
+export function senderAuthenticated(from: string, headers: { Name: string; Value: string }[]) {
+  const domain = from.split("@")[1]?.toLowerCase();
+  if (!domain) return false;
+  const aligned = (d: string | undefined) => !!d && d.includes(".") && (d.toLowerCase() === domain || domain.endsWith(`.${d.toLowerCase()}`) || d.toLowerCase().endsWith(`.${domain}`));
+  const get = (name: string) => headers.filter((h) => h.Name.toLowerCase() === name).map((h) => h.Value);
+  for (const ar of get("authentication-results")) {
+    const v = ar.toLowerCase();
+    if (/\bdmarc=pass\b/.test(v)) return true;
+    for (const m of v.matchAll(/\bdkim=pass\b[^;]*?header\.(?:d|i)=@?([a-z0-9.-]+)/g)) if (aligned(m[1].split("@").pop())) return true;
+  }
+  if (get("x-spam-tests").some((v) => /\bDKIM_VALID_AU\b/.test(v))) return true;
+  const spfPass = get("received-spf").some((v) => /^\s*pass\b/i.test(v));
+  const envelope = get("return-path")[0]?.replace(/.*<([^>]*)>.*/, "$1").split("@")[1];
+  return spfPass && aligned(envelope);
 }
 
 export function verifySlack(rawBody: string, ts: string | null, sig: string | null) {

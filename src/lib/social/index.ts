@@ -96,29 +96,72 @@ const ASKING = /\b(recommend|suggestions?|alternatives? to|best .{0,30}(for|to)|
 const NEG = /\b(hate|terrible|awful|scam|broken|worst|cancel(l?ed)?|refund|disappointed)\b/i;
 const POS = /\b(love|great|awesome|recommend|best|happy with|switched to)\b/i;
 
-async function classifyNew(projectId: string) {
+type Ctx = Awaited<ReturnType<typeof loadProjectContext>>;
+type Post = typeof s.socialPosts.$inferSelect;
+
+function labelRequest(ctx: Ctx, rows: Post[]) {
+  return {
+    name: "social_labels",
+    effort: "low" as const,
+    system: "Label social posts for a marketing team. Intent asking_for_recommendation means the author wants a product or tool suggestion. Relevance is about the company's category and buyers, not whether the company is named.",
+    user: `Company: ${ctx.brand.name}, ${ctx.brand.positioning ?? ctx.project.description ?? ""}. Competitors: ${ctx.tracked.map((t) => t.name).join(", ")}\n\n${rows.map((r) => `[${r.id}] ${r.community ?? r.platform}: ${r.title ?? ""} ${(r.text ?? "").slice(0, 500)}`).join("\n\n")}`,
+    schema: Classified,
+  };
+}
+
+async function unlabelled(projectId: string, ids?: string[]) {
   const db = await getDb();
-  const rows = await db.select().from(s.socialPosts).where(and(eq(s.socialPosts.projectId, projectId), isNull(s.socialPosts.intent))).limit(60);
+  const conds = [eq(s.socialPosts.projectId, projectId), isNull(s.socialPosts.intent)];
+  if (ids) conds.push(inArray(s.socialPosts.id, ids.length ? ids : ["-"]));
+  return db.select().from(s.socialPosts).where(and(...conds)).limit(60);
+}
+
+// New posts are labelled through the batch when it is on (they wait a few
+// hours at half the price), otherwise straight away.
+async function classifyNew(projectId: string) {
+  const rows = await unlabelled(projectId);
   if (!rows.length) return;
   const ctx = await loadProjectContext(projectId);
+  const batch = await import("@/lib/batch");
+  if (llmAvailable() && !ctx.project.isDemo && batch.batchEnabled()) {
+    if (await batch.hasOpenItems("social_labels", projectId)) return;
+    await batch.queueBatchItem("social_labels", projectId, projectId, { postIds: rows.map((r) => r.id) });
+    return;
+  }
+  await classifyRows(ctx, rows);
+}
+
+async function classifyRows(ctx: Ctx, rows: Post[]) {
   let labels: z.infer<typeof Classified>["posts"] = [];
   if (llmAvailable() && !ctx.project.isDemo) {
     try {
-      labels = (
-        await llmJson({
-          name: "social_labels",
-          tier: "fast",
-          effort: "low",
-          system: "Label social posts for a marketing team. Intent asking_for_recommendation means the author wants a product or tool suggestion. Relevance is about the company's category and buyers, not whether the company is named.",
-          user: `Company: ${ctx.brand.name}, ${ctx.brand.positioning ?? ctx.project.description ?? ""}. Competitors: ${ctx.tracked.map((t) => t.name).join(", ")}\n\n${rows.map((r) => `[${r.id}] ${r.community ?? r.platform}: ${r.title ?? ""} ${(r.text ?? "").slice(0, 500)}`).join("\n\n")}`,
-          schema: Classified,
-          projectId,
-        })
-      ).posts;
+      labels = (await llmJson({ ...labelRequest(ctx, rows), tier: "fast", projectId: ctx.project.id })).posts;
     } catch (e) {
       console.warn("[social] labels fell back to rules:", (e as Error).message);
     }
   }
+  await applyLabels(ctx, rows, labels);
+}
+
+export const socialLabelBatch = {
+  build: async (item: { projectId: string; payload: Record<string, unknown> }) => {
+    const rows = await unlabelled(item.projectId, item.payload.postIds as string[]);
+    if (!rows.length) return null;
+    return { customId: item.projectId, ...labelRequest(await loadProjectContext(item.projectId), rows) };
+  },
+  apply: async (item: { projectId: string; payload: Record<string, unknown> }, out: unknown) => {
+    const rows = await unlabelled(item.projectId, item.payload.postIds as string[]);
+    await applyLabels(await loadProjectContext(item.projectId), rows, (out as z.infer<typeof Classified>).posts);
+  },
+  fallback: async (item: { projectId: string; payload: Record<string, unknown> }) => {
+    const rows = await unlabelled(item.projectId, item.payload.postIds as string[]);
+    if (rows.length) await classifyRows(await loadProjectContext(item.projectId), rows);
+  },
+};
+
+async function applyLabels(ctx: Ctx, rows: Post[], labels: z.infer<typeof Classified>["posts"]) {
+  const db = await getDb();
+  const projectId = ctx.project.id;
   for (const r of rows) {
     const body = `${r.title ?? ""} ${r.text ?? ""}`;
     const l = labels.find((x) => x.id === r.id) ?? {

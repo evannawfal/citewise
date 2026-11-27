@@ -5,7 +5,7 @@ import { canManage, members, myWorkspaces } from "@/lib/team";
 import { Field, Notice, PageHeader, Panel, Tag, fmtDate, inputClass, selectClass } from "@/components/ui";
 import { CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { teamInvite, teamLeave, teamRemove, teamRename, teamRevokeInvite, teamSetRole, teamTransfer, workspaceCreate, workspaceSwitch } from "../actions2";
+import { teamInvite, teamLeave, teamRemove, teamRename, teamRevokeInvite, teamSetRole, teamTransfer, workspaceCreate, workspaceSwitch } from "../actions-workspace";
 
 export const metadata = { title: "Team" };
 

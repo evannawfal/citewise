@@ -11,7 +11,7 @@ import { Notice, PageHeader, Panel, Pre, Status, fmtDate, inputClass, selectClas
 import { AutoRefresh, CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
 import * as A from "../../actions";
-import { contentCancel, contentMarkPublished, contentPublish, contentRestore } from "../../actions2";
+import { contentCancel, contentMarkPublished, contentPublish, contentRestore } from "../../actions-content";
 
 export const metadata = { title: "Draft" };
 

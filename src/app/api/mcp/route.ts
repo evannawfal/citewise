@@ -64,7 +64,7 @@ async function handleOne(msg: RpcReq, auth: NonNullable<Awaited<ReturnType<typeo
       // A projectId argument wins over the connection's X-Citewise-Project
       const callProject = typeof args.projectId === "string" && !("projectId" in op.input.shape) ? (args.projectId as string) : projectHeader;
       if (!("projectId" in op.input.shape)) delete args.projectId;
-      const rl = rateLimit(auth.keyId, !!op.write);
+      const rl = await rateLimit(auth.keyId, !!op.write);
       if (!rl.ok) return rpc(msg.id, { isError: true, content: [{ type: "text", text: `Rate limited; retry in ${rl.retryAfter}s` }] });
       const parsed = op.input.safeParse(args);
       if (!parsed.success) return rpc(msg.id, { isError: true, content: [{ type: "text", text: `Invalid arguments: ${parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}` }] });

@@ -6,7 +6,7 @@ import { campaignStats } from "@/lib/outreach/campaigns";
 import { Empty, Field, PageHeader, Panel, Status, inputClass, selectClass, textareaClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { campaignCreate } from "../../actions2";
+import { campaignCreate } from "../../actions-outreach";
 import { OutreachTabs } from "../tabs";
 
 export const metadata = { title: "Outreach" };
@@ -18,7 +18,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
   const db = await getDb();
   const [cmps, boxes, pitches] = await Promise.all([
     db.select().from(s.campaigns).where(eq(s.campaigns.projectId, projectId)).orderBy(desc(s.campaigns.createdAt)),
-    db.select().from(s.inboxes).where(eq(s.inboxes.workspaceId, session.workspaceId)),
+    (await import("@/lib/outreach/campaigns")).inboxesFor(session.workspaceId, session),
     db.select({ id: s.actions.id, title: s.actions.title }).from(s.actions).where(and(eq(s.actions.projectId, projectId), eq(s.actions.kind, "outreach"), eq(s.actions.status, "suggested"))).orderBy(s.actions.rank).limit(30),
   ]);
   const stats = await Promise.all(cmps.map((c) => campaignStats(c.id)));
@@ -111,9 +111,9 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                 <legend className="text-[12px] font-medium text-ink-2 mb-1">Send from</legend>
                 {boxes.length ? (
                   boxes.map((b) => (
-                    <label key={b.id} className="flex items-center gap-2 text-[13px]">
-                      <input type="checkbox" name="inboxIds" value={b.id} defaultChecked className="accent-[#1b1b18]" />
-                      <span className="truncate">{b.sendAs ?? b.email}</span>
+                    <label key={b.id} className="flex items-center gap-2 text-[13px]" title={b.usable ? undefined : "Only the person who connected this inbox, or an admin, can send from it"}>
+                      <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={b.usable} disabled={!b.usable} className="accent-[#1b1b18]" />
+                      <span className={b.usable ? "truncate" : "truncate text-ink-3"}>{b.sendAs ?? b.email}</span>
                     </label>
                   ))
                 ) : (

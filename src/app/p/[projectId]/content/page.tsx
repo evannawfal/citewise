@@ -7,7 +7,7 @@ import { CREDIT_COSTS } from "@/lib/plans";
 import { Empty, PageHeader, Panel, Status, Tabs, fmtAgo, selectClass } from "@/components/ui";
 import { AutoRefresh, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { planNow } from "../actions2";
+import { planNow } from "../actions-content";
 
 export const metadata = { title: "Content" };
 

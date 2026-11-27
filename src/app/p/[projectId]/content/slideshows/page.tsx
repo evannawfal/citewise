@@ -7,7 +7,7 @@ import { Empty, PageHeader, Panel, Tabs, fmtAgo, inputClass, selectClass } from 
 import { CopyButton, SubmitButton } from "@/components/client";
 import { SlideCanvas } from "@/components/widgets";
 import { Flash } from "@/components/flash";
-import { slideshowCreate } from "../../actions2";
+import { slideshowCreate } from "../../actions-content";
 
 export const metadata = { title: "Slideshows" };
 

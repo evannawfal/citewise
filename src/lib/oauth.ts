@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, notExists } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { randomHex, sha256 } from "@/lib/ids";
 import { appUrl } from "@/lib/notify";
@@ -108,15 +108,53 @@ export async function token(form: URLSearchParams) {
   if (grant === "refresh_token") {
     const rt = form.get("refresh_token") ?? "";
     const [row] = await db.select({ r: s.oauthRefreshTokens, k: s.apiKeys }).from(s.oauthRefreshTokens).innerJoin(s.apiKeys, eq(s.apiKeys.id, s.oauthRefreshTokens.apiKeyId)).where(eq(s.oauthRefreshTokens.hash, sha256(rt)));
-    if (!row || row.r.revokedAt || row.r.expiresAt < new Date() || row.r.clientId !== clientId) throw new OAuthError("invalid_grant", "The refresh token is invalid or expired");
+    if (!row || row.r.clientId !== clientId) throw new OAuthError("invalid_grant", "The refresh token is invalid or expired");
+    // A refresh token is used once. Seeing a rotated one again means two
+    // parties hold it, so every token this client has for the person ends.
+    if (row.r.revokedAt) {
+      await revokeFamily(row.r.clientId, row.k.userId);
+      throw new OAuthError("invalid_grant", "This refresh token was already used. Connect again.");
+    }
+    if (row.r.expiresAt < new Date()) throw new OAuthError("invalid_grant", "The refresh token is invalid or expired");
     // Rotation: the old refresh token and access key stop working. A key
     // revoked by a person in settings ends the connection for good.
     if (row.k.revokedAt && (!row.k.expiresAt || row.k.expiresAt > new Date())) throw new OAuthError("invalid_grant", "Access was revoked");
-    await db.update(s.oauthRefreshTokens).set({ revokedAt: new Date() }).where(eq(s.oauthRefreshTokens.hash, row.r.hash));
+    const rotated = await db.update(s.oauthRefreshTokens).set({ revokedAt: new Date() }).where(and(eq(s.oauthRefreshTokens.hash, row.r.hash), isNull(s.oauthRefreshTokens.revokedAt))).returning({ h: s.oauthRefreshTokens.hash });
+    if (!rotated.length) {
+      await revokeFamily(row.r.clientId, row.k.userId);
+      throw new OAuthError("invalid_grant", "This refresh token was already used. Connect again.");
+    }
     await db.update(s.apiKeys).set({ revokedAt: new Date() }).where(eq(s.apiKeys.id, row.k.id));
     return tokensFor(row.r.clientId, row.k.userId, row.k.workspaceId);
   }
   throw new OAuthError("unsupported_grant_type", "Use authorization_code or refresh_token");
+}
+
+async function revokeFamily(clientId: string, userId: string) {
+  const db = await getDb();
+  const keys = db.select({ id: s.apiKeys.id }).from(s.apiKeys).where(and(eq(s.apiKeys.userId, userId), eq(s.apiKeys.kind, "oauth")));
+  const family = await db.select({ hash: s.oauthRefreshTokens.hash, apiKeyId: s.oauthRefreshTokens.apiKeyId }).from(s.oauthRefreshTokens).where(and(eq(s.oauthRefreshTokens.clientId, clientId), inArray(s.oauthRefreshTokens.apiKeyId, keys)));
+  if (!family.length) return;
+  const now = new Date();
+  await db.update(s.oauthRefreshTokens).set({ revokedAt: now }).where(inArray(s.oauthRefreshTokens.hash, family.map((f) => f.hash)));
+  await db.update(s.apiKeys).set({ revokedAt: now }).where(and(inArray(s.apiKeys.id, family.map((f) => f.apiKeyId)), isNull(s.apiKeys.revokedAt)));
+  console.warn(`[oauth] refresh token reuse for client ${clientId}; revoked ${family.length} tokens`);
+}
+
+// Registration is open to anyone, so clients that never finish a sign-in
+// within a day are removed.
+export async function purgeUnusedClients() {
+  const db = await getDb();
+  const cutoff = new Date(Date.now() - 86_400_000);
+  await db
+    .delete(s.oauthClients)
+    .where(
+      and(
+        lt(s.oauthClients.createdAt, cutoff),
+        notExists(db.select({ x: s.oauthRefreshTokens.hash }).from(s.oauthRefreshTokens).where(eq(s.oauthRefreshTokens.clientId, s.oauthClients.id))),
+        notExists(db.select({ x: s.oauthCodes.codeHash }).from(s.oauthCodes).where(and(eq(s.oauthCodes.clientId, s.oauthClients.id), isNull(s.oauthCodes.usedAt), gt(s.oauthCodes.expiresAt, new Date())))),
+      ),
+    );
 }
 
 export async function revoke(tokenValue: string) {

@@ -12,7 +12,7 @@ import * as dlv from "@/lib/content/delivery";
 import { ApiError, project, ownAction, page, Range, Paging, type Ctx, type Op } from "./common";
 
 const CATEGORY = z.enum(["action_required", "error", "status_update", "insight", "completion"]);
-const CHANNEL = z.enum(["chat", "email", "slack", "discord", "telegram", "whatsapp", "custom_webhook"]);
+const CHANNEL = z.enum(["chat", "email", "slack", "discord", "telegram", "whatsapp"]);
 const actor = (ctx: Ctx) => `api:${ctx.auth.userId}`;
 
 async function ownContent(ctx: Ctx, contentId: string) {
@@ -836,7 +836,7 @@ export const MORE_OPS: Op[] = [
     name: "update_notification_rule",
     method: "PATCH",
     path: "/notification-rules/{category}",
-    description: "Change a rule: channels (chat, email, slack, discord, telegram, whatsapp, custom_webhook), isActive, batching window, quiet hours (HH:MM and timezone).",
+    description: "Change one of your own rules: channels (chat, email, slack, discord, telegram, whatsapp), isActive, batching window, quiet hours (HH:MM and timezone). Workspace webhooks choose their categories on the webhook itself.",
     write: true,
     input: z.object({ category: CATEGORY, channels: z.array(CHANNEL).optional(), isActive: z.boolean().optional(), batchingEnabled: z.boolean().optional(), batchWindowMinutes: z.number().int().min(5).max(1440).optional(), quietHoursStart: z.string().regex(/^\d\d:\d\d$/).nullable().optional(), quietHoursEnd: z.string().regex(/^\d\d:\d\d$/).nullable().optional(), quietHoursTimezone: z.string().optional() }),
     run: async (ctx, i) => {
@@ -969,7 +969,11 @@ export const MORE_OPS: Op[] = [
     description: "Create an outreach campaign: goal, optional subject/body template with {{first_name}} {{company}}, a voice sample to match, follow-up after N days, and sending inboxes. Optionally tie it to an outreach action.",
     write: true,
     input: z.object({ name: z.string(), goal: z.string(), actionId: z.string().optional(), subjectTemplate: z.string().optional(), bodyTemplate: z.string().optional(), voiceSample: z.string().optional(), followUpDays: z.number().int().min(1).max(30).optional(), followUpTemplate: z.string().optional(), inboxIds: z.array(z.string()).optional() }),
-    run: async (ctx, i) => ({ campaignId: await (await import("@/lib/outreach/campaigns")).createCampaign((await project(ctx)).id, i as never) }),
+    run: async (ctx, i) => {
+      const out = await import("@/lib/outreach/campaigns");
+      await out.assertCanUseInboxes(ctx.auth.workspaceId, ctx.auth, (i.inboxIds as string[] | undefined) ?? []);
+      return { campaignId: await out.createCampaign((await project(ctx)).id, i as never) };
+    },
   },
   {
     name: "add_campaign_recipients",
@@ -1006,7 +1010,7 @@ export const MORE_OPS: Op[] = [
     input: z.object({ campaignId: z.string(), messageIds: z.array(z.string()).optional(), all: z.boolean().optional() }),
     run: async (ctx, i) => {
       await ownCampaign(ctx, i.campaignId as string);
-      return (await import("@/lib/outreach/campaigns")).approve(i.campaignId as string, i.all ? "all" : ((i.messageIds as string[]) ?? []));
+      return (await import("@/lib/outreach/campaigns")).approve(i.campaignId as string, i.all ? "all" : ((i.messageIds as string[]) ?? []), ctx.auth);
     },
   },
 

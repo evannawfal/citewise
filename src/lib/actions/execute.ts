@@ -10,7 +10,6 @@ import { loadProjectContext } from "@/lib/data/context";
 import * as credits from "@/lib/credits";
 import { CREDIT_COSTS } from "@/lib/plans";
 import * as github from "@/lib/github";
-import { renderMarkdownFile } from "@/lib/content/article";
 import { fetchPage } from "@/lib/research/fetchpage";
 import { auditSite } from "@/lib/research/technical";
 import { notify } from "@/lib/notify";
@@ -241,33 +240,6 @@ export async function discardChange(changeId: string) {
   const [ch] = await db.select().from(s.siteChanges).where(eq(s.siteChanges.id, changeId));
   if (!ch || !["proposed", "failed", "preparing"].includes(ch.status)) throw new ActionError("Only a change that has no pull request can be discarded.");
   await db.update(s.siteChanges).set({ status: "discarded", updatedAt: new Date() }).where(eq(s.siteChanges.id, ch.id));
-}
-
-// ---------------------------------------------------------------------------
-// Content delivery
-// ---------------------------------------------------------------------------
-export async function publishContentToGithub(contentId: string, actor: Actor) {
-  const db = await getDb();
-  const [c] = await db.select().from(s.content).where(eq(s.content.id, contentId));
-  if (!c?.currentRevisionId) throw new ActionError("This content has no draft yet.");
-  const gh = await githubDestination(c.projectId);
-  if (!gh) throw new ActionError("Connect a GitHub repository in Settings to open pull requests. You can download the Markdown instead.", "needs_github");
-  const [rev] = await db.select().from(s.contentRevisions).where(eq(s.contentRevisions.id, c.currentRevisionId));
-  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, c.projectId));
-  await credits.ensure(project.workspaceId, CREDIT_COSTS.make_pr);
-  const root = (gh.row.contentRoot ?? "content/blog").replace(/^\/|\/$/g, "");
-  const path = `${root}/${c.slug}.${gh.row.format ?? "md"}`;
-  const pr = await github.openPullRequest(gh.dest, {
-    branch: `citewise/${c.slug.slice(0, 50)}-${c.id.slice(-6)}`,
-    files: [{ path, content: renderMarkdownFile(rev, c.title) }],
-    title: `New page: ${c.title}`,
-    body: `Drafted by Citewise from AI-answer evidence.\n\nClaims to verify before merging:\n${(rev.plan?.claimsToCheck ?? []).map((x) => `- [ ] ${x}`).join("\n") || "- none listed"}`,
-  });
-  const publicUrl = gh.row.publicRoutePattern ? gh.row.publicRoutePattern.replace("{slug}", c.slug) : null;
-  await db.update(s.content).set({ prUrl: pr.url, publishedUrl: publicUrl, updatedAt: new Date() }).where(eq(s.content.id, c.id));
-  await credits.charge(project.workspaceId, CREDIT_COSTS.make_pr, "Make PR (article)", c.id);
-  if (c.actionId) await logEvent(c.actionId, "pr_opened", actor, pr.url);
-  return pr;
 }
 
 // ---------------------------------------------------------------------------

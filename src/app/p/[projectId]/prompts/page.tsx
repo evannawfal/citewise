@@ -9,7 +9,7 @@ import { AutoRefresh, SubmitButton } from "@/components/client";
 import { FilterBar } from "@/components/filters";
 import { Flash } from "@/components/flash";
 import * as A from "../actions";
-import * as A2 from "../actions2";
+import { suggestPrompts } from "../actions-search";
 
 export const metadata = { title: "Prompts" };
 
@@ -167,7 +167,7 @@ export default async function Prompts({ params, searchParams }: { params: Promis
             title="Suggested questions"
             meta={suggestions.length ? `${suggestions.length} to review` : undefined}
             actions={
-              <form action={A2.suggestPrompts.bind(null, projectId)}>
+              <form action={suggestPrompts.bind(null, projectId)}>
                 <input type="hidden" name="count" value="10" />
                 <SubmitButton size="sm" disabled={!!researching} title="From Search Console questions, People Also Ask, threads asking for recommendations, and your site" pendingText="Starting">
                   {researching ? "Researching" : "Research more"}

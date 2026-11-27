@@ -21,13 +21,30 @@ const Plan = z.object({
   description: z.string(),
 });
 
+// The review checks facts and coverage only. Style (hedging, filler, hype,
+// AI vocabulary) is the linter's job, which runs on every revision for free.
 const Critique = z.object({
-  problems: z.array(z.string()),
-  unsupportedClaims: z.array(z.string()),
-  needsRevision: z
-    .boolean()
-    .describe("True only if a problem would mislead the buyer or embarrass the company if published: an unsupported claim, a wrong or missing answer to the buyer's question, or text about the writing process. Style nits alone are false."),
+  sections: z
+    .array(
+      z.object({
+        heading: z.string().describe('The section\'s H2 heading exactly as written, or "intro" for the text before the first H2'),
+        problems: z.array(z.string()).describe("Each problem and its fix: an unsupported claim about the company, or a buyer question this section should answer and does not"),
+      }),
+    )
+    .describe("Only sections with a problem that would mislead the buyer or leave their question unanswered. Empty when the page is fine."),
+  missing: z.array(z.string()).describe("Buyer questions no section answers; each becomes a new section"),
 });
+
+// Split a page into its intro and H2 sections, so a review can send back
+// only the parts that need work.
+function sections(md: string) {
+  const parts: { heading: string; text: string }[] = [];
+  for (const chunk of md.split(/\n(?=## )/)) {
+    const m = /^## +(.+)/.exec(chunk);
+    parts.push({ heading: m ? m[1].trim() : "intro", text: chunk });
+  }
+  return parts;
+}
 
 // Rules every writing step follows, so the review pass cannot bring back
 // hedging that the draft step avoided.
@@ -109,25 +126,47 @@ export async function writeArticle(contentId: string, opts: { mode: "agent" | "o
         name: "article_critique",
         tier: "fast",
         system:
-          "You review a draft page for unsupported claims about the company, missing answers to the buyer questions, filler, hype, and text that hedges or talks about the writing process instead of helping the buyer. " +
-          "The fix for an unsupported company claim is an inline [VERIFY: ...] marker, never a disclaimer to the reader. Flag pages that focus on the company more than on answering the buyer's question. Be specific.",
+          "You fact-check a draft page against the company facts and the buyer questions. Flag two things only: claims about the company the facts do not support, and buyer questions the page leaves unanswered. " +
+          "Ignore style, tone and wording; another check handles those. The fix for an unsupported company claim is an inline [VERIFY: ...] marker or removing it, never a disclaimer to the reader. Be specific.",
         user: `${brandBlock}\n\nBuyer questions:\n${prompts.map((p) => p.text).join("\n")}\n\nDraft:\n${body}`,
         schema: Critique,
         effort: "low",
         projectId: c.projectId,
       });
-      // A full rewrite costs as much as the draft, so revise only when the
-      // review found something that matters.
-      if (crit.needsRevision) {
-        body = await llmText({
-          system: `Revise the Markdown page to fix every listed problem. An unsupported claim about the company gets an inline [VERIFY: ...] marker or is removed, never a disclaimer to the reader. ${WRITING_RULES} Return only the revised Markdown.`,
-          user: `${brandBlock}\n\nProblems:\n${crit.problems.map((p) => `- ${p}`).join("\n")}\nUnsupported claims:\n${crit.unsupportedClaims.map((p) => `- ${p}`).join("\n")}\n\nDraft:\n${body}`,
-          maxOutputTokens: 12000,
+      // Only the sections the review flagged are rewritten, in parallel,
+      // instead of the whole page on the larger model
+      const parts = sections(body);
+      const flagged = new Map(crit.sections.filter((x) => x.problems.length).map((x) => [x.heading.replace(/^#+\s*/, "").trim().toLowerCase(), x.problems]));
+      const fixed = await Promise.all(
+        parts.map(async (p) => {
+          const problems = flagged.get(p.heading.toLowerCase());
+          if (!problems) return p.text;
+          const out = await llmText({
+            tier: "fast",
+            system: `Revise one section of a Markdown page to fix the listed problems and nothing else. Keep its heading line exactly. An unsupported claim about the company gets an inline [VERIFY: ...] marker or is removed, never a disclaimer to the reader. ${WRITING_RULES} Return only the revised section.`,
+            user: `${brandBlock}\n\nProblems:\n${problems.map((x) => `- ${x}`).join("\n")}\n\nSection:\n${p.text}`,
+            maxOutputTokens: 4000,
+            effort: "low",
+            purpose: "article_revision",
+            projectId: c.projectId,
+          });
+          return out.trim() || p.text;
+        }),
+      );
+      let added: string[] = [];
+      if (crit.missing.length) {
+        const more = await llmText({
+          tier: "fast",
+          system: `Write the missing H2 sections of a Markdown page, one per buyer question listed, each answering it directly. ${WRITING_RULES} Return only the new sections.`,
+          user: `${brandBlock}\n\nUnanswered buyer questions:\n${crit.missing.map((x) => `- ${x}`).join("\n")}\n\nThe page so far, for context:\n${fixed.join("\n").slice(0, 12000)}`,
+          maxOutputTokens: 4000,
           effort: "low",
           purpose: "article_revision",
           projectId: c.projectId,
         });
+        added = more.trim() ? [more.trim()] : [];
       }
+      body = [...fixed, ...added].join("\n");
     }
     // The title lives in front matter; drop a leading H1 if the model added one
     body = body.trim().replace(/^#\s+[^\n]*\n+/, "");

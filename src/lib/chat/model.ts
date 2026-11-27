@@ -1,6 +1,6 @@
-import OpenAI from "openai";
-import Anthropic from "@anthropic-ai/sdk";
-import { llmModelName, llmProvider, LlmUnavailableError } from "@/lib/llm";
+import type OpenAI from "openai";
+import type Anthropic from "@anthropic-ai/sdk";
+import { anthropicClient, llmModelName, llmProvider, LlmUnavailableError, openaiClient, recordUsage } from "@/lib/llm";
 import { tokenCost } from "@/lib/pricing";
 
 // One step of a tool-using conversation, for either analysis provider.
@@ -17,19 +17,22 @@ export type Entry =
 
 export type FunctionSpec = { name: string; description: string; parameters: Record<string, unknown> };
 
-export type StepOut = { text: string; calls: ToolCall[]; raw: unknown; searches: number; codeRuns: number; model: string; costUsd: number | null };
+export type StepOut = { text: string; calls: ToolCall[]; raw: unknown; searches: number; codeRuns: number; model: string; costUsd: number | null; usage: { input: number; cachedInput: number; output: number } };
 
-let openai: OpenAI | undefined;
-let anthropic: Anthropic | undefined;
+type StepOpts = { system: string; history: Entry[]; tools: FunctionSpec[]; effort?: "low" | "medium" | "high"; threadId: string; projectId: string | null };
 
-export async function modelStep(opts: { system: string; history: Entry[]; tools: FunctionSpec[]; effort?: "low" | "medium" | "high" }): Promise<StepOut> {
+// Every step goes into the usage log with its thread, so chat spend shows
+// next to everything else and a conversation's cost can be read back.
+export async function modelStep(opts: StepOpts): Promise<StepOut> {
   const p = llmProvider();
   if (!p) throw new LlmUnavailableError();
-  return p === "openai" ? openaiStep(opts) : anthropicStep(opts);
+  const out = p === "openai" ? await openaiStep(opts) : await anthropicStep(opts);
+  await recordUsage("chat", opts.projectId, out.model, out.usage, opts.threadId);
+  return out;
 }
 
-async function openaiStep({ system, history, tools, effort }: Parameters<typeof modelStep>[0]): Promise<StepOut> {
-  openai ??= new OpenAI();
+async function openaiStep({ system, history, tools, effort, threadId }: StepOpts): Promise<StepOut> {
+  const openai = openaiClient();
   const input: OpenAI.Responses.ResponseInputItem[] = [];
   for (const e of history) {
     if (e.kind === "user") input.push({ role: "user", content: e.text });
@@ -54,6 +57,8 @@ async function openaiStep({ system, history, tools, effort }: Parameters<typeof 
     // Not stored at OpenAI; reasoning is carried in encrypted form instead
     store: false,
     include: ["reasoning.encrypted_content"],
+    // Steps of one thread share a long prefix; keep them on the same cache
+    prompt_cache_key: threadId,
     max_output_tokens: 16000,
   });
   const calls: ToolCall[] = [];
@@ -64,15 +69,16 @@ async function openaiStep({ system, history, tools, effort }: Parameters<typeof 
     if (item.type === "web_search_call") searches++;
     if (item.type === "code_interpreter_call") codeRuns++;
   }
-  const cost = tokenCost(res.model, { input: res.usage?.input_tokens ?? 0, cachedInput: res.usage?.input_tokens_details?.cached_tokens ?? 0, output: res.usage?.output_tokens ?? 0 });
+  const usage = { input: res.usage?.input_tokens ?? 0, cachedInput: res.usage?.input_tokens_details?.cached_tokens ?? 0, output: res.usage?.output_tokens ?? 0 };
+  const cost = tokenCost(res.model, usage);
   // Output items go back as input on the next step (minus ids the API
   // refuses when nothing is stored)
   const raw = res.output.map((o) => ({ ...o })) as unknown[];
-  return { text: res.output_text ?? "", calls, raw, searches, codeRuns, model: res.model, costUsd: cost };
+  return { text: res.output_text ?? "", calls, raw, searches, codeRuns, model: res.model, costUsd: cost, usage };
 }
 
-async function anthropicStep({ system, history, tools, effort }: Parameters<typeof modelStep>[0]): Promise<StepOut> {
-  anthropic ??= new Anthropic();
+async function anthropicStep({ system, history, tools, effort }: StepOpts): Promise<StepOut> {
+  const anthropic = anthropicClient();
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   for (const e of history) {
     if (e.kind === "user") messages.push({ role: "user", content: e.text });
@@ -85,6 +91,16 @@ async function anthropicStep({ system, history, tools, effort }: Parameters<type
         if (content.length) messages.push({ role: "assistant", content });
       }
     } else messages.push({ role: "user", content: e.results.map((r) => ({ type: "tool_result" as const, tool_use_id: r.id, content: r.output, is_error: r.isError })) });
+  }
+  // A second cache point at the end of the history: the next step resends
+  // all of it, and reads it back at a tenth of the price
+  const lastMsg = messages[messages.length - 1];
+  if (lastMsg?.role === "user") {
+    if (typeof lastMsg.content === "string") lastMsg.content = [{ type: "text", text: lastMsg.content, cache_control: { type: "ephemeral" } }];
+    else if (Array.isArray(lastMsg.content) && lastMsg.content.length) {
+      const b = lastMsg.content[lastMsg.content.length - 1];
+      if (b.type === "text" || b.type === "tool_result") lastMsg.content[lastMsg.content.length - 1] = { ...b, cache_control: { type: "ephemeral" } };
+    }
   }
   let msg: Anthropic.Beta.BetaMessage | undefined;
   const turn = [...messages];
@@ -120,8 +136,9 @@ async function anthropicStep({ system, history, tools, effort }: Parameters<type
     if (b.type === "tool_use") calls.push({ id: b.id, name: b.name, input: (b.input ?? {}) as Record<string, unknown> });
     if (b.type === "server_tool_use" && b.name === "web_search") searches++;
   }
-  const cost = tokenCost(msg.model, { input: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0), cachedInput: msg.usage.cache_read_input_tokens ?? 0, output: msg.usage.output_tokens });
-  return { text, calls, raw: blocks, searches, codeRuns: 0, model: msg.model, costUsd: cost };
+  const usage = { input: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0) + (msg.usage.cache_creation_input_tokens ?? 0), cachedInput: msg.usage.cache_read_input_tokens ?? 0, output: msg.usage.output_tokens };
+  const cost = tokenCost(msg.model, usage);
+  return { text, calls, raw: blocks, searches, codeRuns: 0, model: msg.model, costUsd: cost, usage };
 }
 
 function safeJson(s: string): Record<string, unknown> {

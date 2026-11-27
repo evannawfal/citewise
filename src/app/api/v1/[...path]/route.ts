@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { authenticateApiKey } from "@/lib/auth";
 import { OPS, matchOp, toApiError } from "@/lib/api/ops";
-import { apiError, idemFinish, idemGet, idemStart, json, rateLimit } from "@/lib/api/http";
+import { apiError, clientIp, idemFinish, idemGet, idemStart, json, rateLimit } from "@/lib/api/http";
 import { randomHex } from "@/lib/ids";
 import { requireActivePlan } from "@/lib/billing";
 import { openApiSpec } from "@/lib/api/openapi";
@@ -24,12 +24,12 @@ async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[]
   }
   const { op, params } = matched;
 
-  const auth = op.public ? { workspaceId: "", userId: "", keyId: `ip:${req.headers.get("x-forwarded-for") ?? "anon"}`, role: "member" } : await authenticateApiKey(req.headers.get("authorization"));
+  const auth = op.public ? { workspaceId: "", userId: "", keyId: `ip:${clientIp(req.headers)}`, role: "member" } : await authenticateApiKey(req.headers.get("authorization"));
   if (!auth) return apiError(401, "unauthorized", "Missing or invalid API key. Send Authorization: Bearer sk_...", requestId);
   if (op.sessionOnly) return apiError(403, "forbidden_for_api_key", "This needs a signed-in person. Do it in Settings, Developer.", requestId);
 
   const write = req.method !== "GET" && req.method !== "HEAD";
-  const rl = rateLimit(auth.keyId, write);
+  const rl = await rateLimit(auth.keyId, op.public ? "public" : write);
   const rlHeaders = { "x-ratelimit-limit": String(rl.limit), "x-ratelimit-remaining": String(rl.remaining), "x-ratelimit-reset": String(rl.reset) };
   if (!rl.ok) return apiError(429, "rate_limited", "Too many requests", requestId, undefined, { ...rlHeaders, "retry-after": String(rl.retryAfter) });
 
@@ -54,24 +54,23 @@ async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[]
   const fingerprint = `${req.method} ${sub} ${JSON.stringify(body)}`;
   if (idemKey) {
     const scoped = `${auth.keyId}:${idemKey}`;
-    const prev = idemGet(scoped);
+    const prev = (await idemStart(scoped, fingerprint)) ? null : await idemGet(scoped);
     if (prev) {
       if (prev.fingerprint !== fingerprint) return apiError(422, "idempotency_key_reused", "This Idempotency-Key was used for a different request", requestId);
       if (prev.inFlight) return apiError(409, "conflict", "The first request with this Idempotency-Key is still running", requestId);
       return json(prev.body, prev.status, { ...rlHeaders, "idempotent-replayed": "true" }, requestId);
     }
-    idemStart(scoped, fingerprint);
   }
 
   try {
     if (write && !op.public) await requireActivePlan(auth.workspaceId);
     const result = await op.run({ auth, projectHeader: req.headers.get("x-citewise-project") }, parsed.data);
     const status = req.method === "POST" && /executions|research-requests|visibility-runs|plan-batches|plan-requests|suggestions|runs$/.test(sub) ? 202 : 200;
-    if (idemKey) idemFinish(`${auth.keyId}:${idemKey}`, status, result);
+    if (idemKey) await idemFinish(`${auth.keyId}:${idemKey}`, status, result);
     return json(result, status, rlHeaders, requestId);
   } catch (e) {
     const err = toApiError(e);
-    if (idemKey) idemFinish(`${auth.keyId}:${idemKey}`, err.status, null);
+    if (idemKey) await idemFinish(`${auth.keyId}:${idemKey}`, err.status, null).catch(() => undefined);
     const extra = err.status === 402 ? { ...rlHeaders } : rlHeaders;
     return apiError(err.status, err.code, err.message, requestId, err.details, extra);
   }

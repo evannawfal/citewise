@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { id } from "@/lib/ids";
 import { appUrl } from "@/lib/notify";
+import { appSecret } from "@/lib/secrets";
 
 // Google connections for sending email from Gmail and reading Search
 // Console. They use the same OAuth client as Google sign-in, ask for offline
@@ -18,7 +19,7 @@ export const SCOPES = {
 export type Purpose = keyof typeof SCOPES;
 type State = { purpose: Purpose; workspaceId: string; userId: string; returnTo: string; projectId?: string; exp: number };
 
-const secret = () => process.env.SESSION_SECRET ?? process.env.AUTH_GOOGLE_SECRET ?? "citewise";
+const secret = () => appSecret("google-state");
 const redirectUri = () => appUrl("/api/google/callback");
 
 export function signState(st: Omit<State, "exp">) {

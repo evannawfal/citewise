@@ -2,6 +2,7 @@ import path from "node:path";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { decryptSecret, encryptSecret, needsReencrypt } from "../src/lib/secrets";
 
 // Applies migrations once per deploy (run before `next build`). Uses the
 // direct connection when the host provides one, since poolers can break
@@ -16,9 +17,38 @@ async function main() {
   try {
     await migrate(drizzle(pool), { migrationsFolder: path.join(process.cwd(), "drizzle") });
     console.log("[migrate] up to date");
+    await encryptStoredSecrets(pool);
   } finally {
     await pool.end();
   }
+}
+
+// Vendor tokens written before encryption, or under an older key, are
+// rewritten with the current key. Safe to run on every deploy.
+const SECRET_COLUMNS: [string, string[]][] = [
+  ["destinations", ["token"]],
+  ["webhooks", ["signing_secret"]],
+  ["agent_connect_sessions", ["pending_key"]],
+  ["google_connections", ["refresh_token", "access_token"]],
+];
+
+async function encryptStoredSecrets(pool: Pool) {
+  let n = 0;
+  for (const [table, cols] of SECRET_COLUMNS) {
+    for (const col of cols) {
+      const { rows } = await pool.query<{ id: string; v: string }>(`select id, ${col} as v from ${table} where ${col} is not null`);
+      for (const r of rows) {
+        if (!needsReencrypt(r.v)) continue;
+        try {
+          await pool.query(`update ${table} set ${col} = $1 where id = $2`, [encryptSecret(decryptSecret(r.v)), r.id]);
+          n++;
+        } catch (e) {
+          console.warn(`[migrate] ${table}.${col} ${r.id} left as is:`, (e as Error).message);
+        }
+      }
+    }
+  }
+  if (n) console.log(`[migrate] encrypted ${n} stored secrets`);
 }
 
 main().catch((e) => {

@@ -1,4 +1,5 @@
 import * as cheerio from "cheerio";
+import { assertPublicUrl, safeFetch } from "@/lib/net";
 
 export const BOT_UA = `CitewiseBot/1.0 (+${process.env.APP_URL ?? "http://localhost:3000"}/bot)`;
 
@@ -21,20 +22,14 @@ export type FetchedPage = {
 };
 
 // URLs come from users and from AI answers, so only public web addresses
-// are fetched: no other schemes, loopback, private ranges or metadata hosts.
+// are fetched, and every redirect hop and resolved address is checked.
 export function assertPublicWebUrl(url: string) {
-  const u = new URL(url);
-  if (u.protocol !== "https:" && u.protocol !== "http:") throw new Error(`Only http and https pages can be fetched (${u.protocol})`);
-  const h = u.hostname.toLowerCase();
-  const local = h === "localhost" || h.endsWith(".localhost") || h.endsWith(".local") || h.endsWith(".internal") || h.startsWith("[");
-  const privateIp = /^(10\.|127\.|169\.254\.|192\.168\.|0\.)/.test(h) || /^172\.(1[6-9]|2\d|3[01])\./.test(h) || /^\d+$/.test(h);
-  if (local || privateIp) throw new Error(`Refusing to fetch a private address (${h})`);
+  assertPublicUrl(url);
 }
 
 export async function fetchText(url: string, timeoutMs = 12_000) {
-  assertPublicWebUrl(url);
   const t = Date.now();
-  const res = await fetch(url, { headers: { "user-agent": BOT_UA, accept: "text/html,application/xhtml+xml,text/plain,*/*" }, redirect: "follow", signal: AbortSignal.timeout(timeoutMs) });
+  const res = await safeFetch(url, { headers: { "user-agent": BOT_UA, accept: "text/html,application/xhtml+xml,text/plain,*/*" }, signal: AbortSignal.timeout(timeoutMs) });
   const body = await res.text();
   return { res, body: body.slice(0, 3_000_000), ms: Date.now() - t };
 }
@@ -113,7 +108,7 @@ export async function fetchPage(url: string): Promise<FetchedPage | { url: strin
   const { res, body, ms } = await fetchText(url);
   const type = res.headers.get("content-type") ?? "";
   if (!type.includes("html")) return { url, blocked: true, reason: `Not an HTML page (${type || "no content type"})` };
-  return parseHtml(url, res.url, res.status, ms, body, res.headers.get("x-robots-tag"));
+  return parseHtml(url, res.finalUrl, res.status, ms, body, res.headers.get("x-robots-tag"));
 }
 
 export function parseHtml(url: string, finalUrl: string, status: number, ms: number, html: string, xRobots: string | null): FetchedPage {

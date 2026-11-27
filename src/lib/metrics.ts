@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, inArray, lt, ne } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, lt, max, ne } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import type { PlatformId, SourceType } from "@/db/schema";
 import { loadProjectContext } from "@/lib/data/context";
@@ -119,6 +119,25 @@ function group<T, K>(xs: T[], k: (x: T) => K) {
 }
 
 const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+
+// The overview for the chat agent's prompt and the fast path, kept until
+// the project's labels change: a new scan adds mentions, and re-analysis
+// replaces them with new ids, so the count and highest id move either way.
+const overviewCache = new Map<string, { key: string; at: number; value: Awaited<ReturnType<typeof overview>> }>();
+
+export async function cachedOverview(projectId: string, rangeDays: number) {
+  const db = await getDb();
+  const [fp] = await db.select({ n: count(), top: max(s.mentions.id), reviewed: count(s.mentions.reviewerStance) }).from(s.mentions).where(eq(s.mentions.projectId, projectId));
+  const day = new Date().toISOString().slice(0, 10);
+  const key = `${fp?.n}:${fp?.top}:${fp?.reviewed}:${day}`;
+  const name = `${projectId}:${rangeDays}`;
+  const hit = overviewCache.get(name);
+  if (hit && hit.key === key && Date.now() - hit.at < 6 * 3_600_000) return hit.value;
+  const value = await overview(projectId, { rangeDays });
+  overviewCache.set(name, { key, at: Date.now(), value });
+  if (overviewCache.size > 500) overviewCache.delete(overviewCache.keys().next().value!);
+  return value;
+}
 
 export async function overview(projectId: string, f: Filters) {
   const ctx = await loadProjectContext(projectId);

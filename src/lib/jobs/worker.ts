@@ -141,6 +141,10 @@ export async function periodic() {
     ["claims", async () => (await import("@/lib/content/opportunities")).expireClaims()],
     ["gsc", async () => (await import("@/lib/gsc")).syncDueSearchConsole()],
     ["agent_connect", async () => (await import("@/lib/agent-connect")).purgeExpired()],
+    ["limits", async () => (await import("@/lib/api/http")).purgeLimits()],
+    ["batch_poll", async () => (await import("@/lib/batch")).pollBatches()],
+    ["batch_submit", async () => (await import("@/lib/batch")).submitPending()],
+    ["oauth_clients", async () => (await import("@/lib/oauth")).purgeUnusedClients()],
   ];
   for (const [name, fn] of tasks) await fn().catch((e) => console.warn(`[periodic] ${name}:`, (e as Error).message));
 }

@@ -669,7 +669,8 @@ function threadLabel(url: string, title: string) {
 }
 
 async function redditThreadState(url: string, names: string[]): Promise<"open" | "answered" | "closed"> {
-  const res = await fetch(url.replace(/\/?(\?.*)?$/, "/.json?limit=200"), { headers: { "user-agent": `CitewiseBot/1.0 (+${process.env.APP_URL ?? ""})` }, signal: AbortSignal.timeout(10_000) });
+  const { safeFetch } = await import("@/lib/net");
+  const res = await safeFetch(url.replace(/\/?(\?.*)?$/, "/.json?limit=200"), { headers: { "user-agent": `CitewiseBot/1.0 (+${process.env.APP_URL ?? ""})` }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(String(res.status));
   const j = (await res.json()) as { data: { children: { data: { locked?: boolean; archived?: boolean } }[] } }[];
   const post = j[0]?.data.children[0]?.data;

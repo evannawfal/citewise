@@ -163,7 +163,7 @@ export const STEPS: Record<string, StepDef> = {
       const [wf] = await db.select().from(s.workflows).where(eq(s.workflows.id, c.run.workflowId));
       const [owner] = await db.select().from(s.memberships).where(eq(s.memberships.workspaceId, c.workspaceId)).limit(1);
       const tid = await agent.createThread({ workspaceId: c.workspaceId, userId: owner.userId, projectId: c.projectId, source: "workflow", title: `${wf.name}: ${String(cfg.prompt).slice(0, 50)}` });
-      await agent.sendMessage(tid, `${String(cfg.prompt)}\n\n(This runs inside the workflow "${wf.name}" with no one watching. Do not send, publish or spend more than 50 credits; prepare drafts instead.)`);
+      await agent.sendMessage(tid, `${String(cfg.prompt)}\n\n(This runs inside the workflow "${wf.name}" with no one watching. Anything that sends, publishes, deletes or spends waits for approval in the app, so prepare drafts and say what you would do.)`);
       return { done: false, waitMs: 20_000, state: { threadId: tid } };
     },
   },

@@ -64,7 +64,7 @@ export default async function Connect({ params }: { params: Promise<{ code: stri
             <form action={approveAction.bind(null, code)} className="grid gap-3">
               <label className="grid gap-1.5">
                 <span className="text-[12px] font-medium text-ink-2">Prompts to track, one per line</span>
-                <textarea name="prompts" rows={Math.min(14, Math.max(4, prompts.length + 1))} defaultValue={prompts.join("\n")} className="w-full rounded-[8px] border border-line-strong bg-card px-2.5 py-2 text-[13px] leading-[20px]" />
+                <textarea name="prompts" rows={Math.min(14, Math.max(4, prompts.length + 1))} defaultValue={prompts.join("\n")} className="w-full rounded-[6px] border border-line-strong bg-card px-2.5 py-2 text-[13px] leading-[20px]" />
               </label>
               <div className="flex justify-end gap-2">
                 <SubmitButton variant="ghost" formAction={denyAction.bind(null, code)}>

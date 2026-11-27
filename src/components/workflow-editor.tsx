@@ -38,14 +38,14 @@ export function WorkflowEditor({ initial, palette }: { initial: WorkflowStep[]; 
       <div className="grid gap-1">
         <p className="text-[12px] text-ink-3 mb-1">Add a step</p>
         {palette.map((p) => (
-          <button key={p.type} type="button" onClick={() => add(p.type)} title={p.description} className="text-left text-[13px] h-8 px-2 rounded-[7px] border border-line bg-card hover:bg-raised transition-colors duration-150 truncate">
+          <button key={p.type} type="button" onClick={() => add(p.type)} title={p.description} className="text-left text-[13px] h-8 px-2 rounded-[5px] border border-line bg-card hover:bg-raised transition-colors duration-150 truncate">
             {p.label}
           </button>
         ))}
       </div>
 
       <ol className="grid gap-0 min-w-0" aria-label="Steps in run order">
-        {steps.length === 0 && <li className="text-[13px] text-ink-2 border border-dashed border-line-strong rounded-[10px] p-6 text-center">Add steps from the left. They run top to bottom.</li>}
+        {steps.length === 0 && <li className="text-[13px] text-ink-2 border border-dashed border-line-strong rounded-[7px] p-6 text-center">Add steps from the left. They run top to bottom.</li>}
         {steps.map((s, i) => {
           const def = byType.get(s.type);
           return (
@@ -56,7 +56,7 @@ export function WorkflowEditor({ initial, palette }: { initial: WorkflowStep[]; 
                 tabIndex={0}
                 onClick={() => setSel(s.id)}
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setSel(s.id)}
-                className={cx("w-full max-w-[440px] rounded-[10px] border bg-card px-3 py-2.5 cursor-pointer transition-[border-color,box-shadow] duration-150", s.id === sel ? "border-accent shadow-[0_0_0_3px_rgb(35_102_76/0.12)]" : "border-line hover:border-line-strong")}
+                className={cx("w-full max-w-[440px] rounded-[7px] border bg-card px-3 py-2.5 cursor-pointer transition-[border-color,box-shadow] duration-150", s.id === sel ? "border-accent shadow-[0_0_0_3px_rgb(247_217_76/0.55)]" : "border-line hover:border-line-strong")}
               >
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-[11px] text-ink-3 tnum w-5">{i + 1}</span>
@@ -83,26 +83,26 @@ export function WorkflowEditor({ initial, palette }: { initial: WorkflowStep[]; 
         })}
       </ol>
 
-      <div className="bg-card border border-line rounded-[12px] p-4 grid gap-3">
+      <div className="bg-card border border-line rounded-[8px] p-4 grid gap-3">
         {current ? (
           <>
             <p className="text-[13px] font-medium">{byType.get(current.type)?.label ?? current.type}</p>
             <p className="text-[12px] text-ink-3 leading-[17px]">{byType.get(current.type)?.description}</p>
             <label className="grid gap-1 text-[12px] text-ink-2">
               Label
-              <input value={current.label ?? ""} onChange={(e) => patch(current.id, { label: e.target.value })} placeholder={byType.get(current.type)?.label} className="h-8 rounded-[8px] border border-line-strong px-2.5 text-[13px] text-ink" />
+              <input value={current.label ?? ""} onChange={(e) => patch(current.id, { label: e.target.value })} placeholder={byType.get(current.type)?.label} className="h-8 rounded-[6px] border border-line-strong px-2.5 text-[13px] text-ink" />
             </label>
             {byType.get(current.type)?.fields.map((f) => (
               <label key={f.key} className="grid gap-1 text-[12px] text-ink-2">
                 {f.key.replace(/([A-Z])/g, " $1").toLowerCase()}
                 {f.key === "prompt" || f.key === "message" ? (
-                  <textarea rows={4} value={String(current.config[f.key] ?? "")} onChange={(e) => patch(current.id, { config: { ...current.config, [f.key]: e.target.value } })} className="rounded-[8px] border border-line-strong px-2.5 py-2 text-[13px] text-ink" />
+                  <textarea rows={4} value={String(current.config[f.key] ?? "")} onChange={(e) => patch(current.id, { config: { ...current.config, [f.key]: e.target.value } })} className="rounded-[6px] border border-line-strong px-2.5 py-2 text-[13px] text-ink" />
                 ) : (
                   <input
                     type={f.kind === "number" ? "number" : "text"}
                     value={current.config[f.key] == null ? "" : String(current.config[f.key])}
                     onChange={(e) => patch(current.id, { config: { ...current.config, [f.key]: f.kind === "number" ? (e.target.value === "" ? undefined : Number(e.target.value)) : e.target.value } })}
-                    className="h-8 rounded-[8px] border border-line-strong px-2.5 text-[13px] text-ink"
+                    className="h-8 rounded-[6px] border border-line-strong px-2.5 text-[13px] text-ink"
                   />
                 )}
               </label>

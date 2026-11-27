@@ -87,7 +87,7 @@ export default async function Workflows({ params, searchParams }: { params: Prom
                       <li key={q}>{q}</li>
                     ))}
                   </ul>
-                  <textarea name="answers" rows={3} required className="w-full rounded-[8px] border border-line-strong bg-card px-2.5 py-2 text-[13px]" placeholder="Your answers" />
+                  <textarea name="answers" rows={3} required className="w-full rounded-[6px] border border-line-strong bg-card px-2.5 py-2 text-[13px]" placeholder="Your answers" />
                 </div>
               )}
               <div className="flex justify-end">

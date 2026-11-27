@@ -18,7 +18,7 @@ export function EmailSignIn({ showDivider, gated = false, next }: { showDivider:
           required
           autoComplete="email"
           placeholder="you@company.com"
-          className="h-10 w-full rounded-[8px] border border-line-strong bg-card px-3 text-[14px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+          className="h-10 w-full rounded-[6px] border border-line-strong bg-card px-3 text-[14px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
         />
       </label>
       {state?.error && <p className="text-[13px] text-neg">{state.error}</p>}

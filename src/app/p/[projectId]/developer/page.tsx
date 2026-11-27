@@ -64,7 +64,7 @@ export default async function Developer({ params, searchParams }: { params: Prom
               <p className="font-medium">Claude and ChatGPT</p>
               <p className="text-ink-2">Add a custom connector with this URL and sign in. No key needed; the connection appears below and can be revoked.</p>
               <div className="flex items-center gap-2 min-w-0">
-                <code className="font-mono text-[12px] bg-raised px-2 h-7 inline-flex items-center rounded-[6px] min-w-0 truncate">{mcp}</code>
+                <code className="font-mono text-[12px] bg-raised px-2 h-7 inline-flex items-center rounded-[4px] min-w-0 truncate">{mcp}</code>
                 <CopyButton text={mcp} size="sm" variant="ghost" />
               </div>
             </div>

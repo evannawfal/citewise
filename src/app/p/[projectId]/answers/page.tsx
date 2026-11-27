@@ -122,7 +122,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
                       ) : (
                         <>
                           {r.citations}
-                          {r.ownCited && <span className="text-accent-ink text-[12px]">, yours</span>}
+                          {r.ownCited && <span className="text-mark-ink text-[12px]">, yours</span>}
                         </>
                       )}
                     </td>

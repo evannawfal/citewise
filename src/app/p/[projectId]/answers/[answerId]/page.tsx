@@ -85,7 +85,7 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
                         <div className="text-[12px] text-ink-3 break-all">{c.url}</div>
                       </td>
                       <td>
-                        <Tag className={c.sourceType === "owned" ? "text-accent-ink border-accent/30" : ""}>{c.competitorId ? `${SOURCE_LABEL[c.sourceType]}: ${ctx.nameOf(c.competitorId)}` : SOURCE_LABEL[c.sourceType]}</Tag>
+                        <Tag className={c.sourceType === "owned" ? "bg-mark-soft border-[#ead27a] text-ink" : ""}>{c.competitorId ? `${SOURCE_LABEL[c.sourceType]}: ${ctx.nameOf(c.competitorId)}` : SOURCE_LABEL[c.sourceType]}</Tag>
                       </td>
                     </tr>
                   ))}
@@ -112,7 +112,7 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
             </Panel>
           )}
 
-          <details className="bg-card border border-line rounded-[12px]">
+          <details className="bg-card border border-line rounded-[8px]">
             <summary className="px-4 h-11 flex items-center text-[13px] font-medium cursor-pointer">Raw provider response</summary>
             <pre className="px-4 pb-4 text-[11px] leading-[16px] font-mono text-ink-2 overflow-auto max-h-[480px]">{rawJson.length > 200_000 ? rawJson.slice(0, 200_000) + "\n[cut here]" : rawJson}</pre>
           </details>

@@ -68,7 +68,7 @@ export default async function Research({ params, searchParams }: { params: Promi
             {AGENTS.map((ag) => {
               const a = agents.find((x) => x.id === ag.id);
               return (
-                <section key={ag.id} className="bg-card border border-line rounded-[12px] p-4 grid gap-3 content-start">
+                <section key={ag.id} className="bg-card border border-line rounded-[8px] p-4 grid gap-3 content-start">
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-[13px] font-medium">{ag.label}</h2>
                     <Link href={`/p/${projectId}/plan?kind=${KIND_OF[ag.id]}`} className="text-[12px] text-ink-2 hover:text-ink whitespace-nowrap">

@@ -48,18 +48,18 @@ export default async function Notifications({ params, searchParams }: { params: 
                 <form action={saveRule.bind(null, projectId, cat.id)} className="grid gap-3">
                   <div className="flex flex-wrap gap-x-4 gap-y-1.5">
                     <label className="text-[13px] inline-flex items-center gap-1.5 font-medium">
-                      <input type="checkbox" name="isActive" defaultChecked={r.isActive} className="accent-[#23664c]" /> On
+                      <input type="checkbox" name="isActive" defaultChecked={r.isActive} className="accent-[#1b1b18]" /> On
                     </label>
                     {available.map((ch) => (
                       <label key={ch} className="text-[13px] inline-flex items-center gap-1.5">
-                        <input type="checkbox" name="channels" value={ch} defaultChecked={r.channels.includes(ch as never)} className="accent-[#23664c]" />
+                        <input type="checkbox" name="channels" value={ch} defaultChecked={r.channels.includes(ch as never)} className="accent-[#1b1b18]" />
                         {CH_LABEL[ch]}
                       </label>
                     ))}
                   </div>
                   <div className="flex flex-wrap items-center gap-3 text-[13px]">
                     <label className="inline-flex items-center gap-1.5">
-                      <input type="checkbox" name="batching" defaultChecked={r.batchingEnabled} disabled={cat.id === "error"} className="accent-[#23664c]" /> Batch into one message every
+                      <input type="checkbox" name="batching" defaultChecked={r.batchingEnabled} disabled={cat.id === "error"} className="accent-[#1b1b18]" /> Batch into one message every
                     </label>
                     <input name="window" type="number" min={5} max={1440} defaultValue={r.batchWindowMinutes} className={inputClass + " w-[80px]"} aria-label="Minutes" />
                     <span className="text-ink-2">minutes</span>
@@ -118,7 +118,7 @@ export default async function Notifications({ params, searchParams }: { params: 
           <Panel title="Recent" pad={false} actions={<form action={markAllRead.bind(null, projectId)}><SubmitButton size="sm" variant="ghost">Mark all read</SubmitButton></form>}>
             <ul className="divide-y divide-line max-h-[60dvh] overflow-y-auto">
               {feed.map((n) => (
-                <li key={n.id} className={cx("px-4 py-2.5", !n.readAt && "bg-[#fbfbfb]")}>
+                <li key={n.id} className={cx("px-4 py-2.5", !n.readAt && "bg-[#fafaf7]")}>
                   <div className="flex items-baseline justify-between gap-2">
                     {n.href ? (
                       <Link href={n.href} className={cx("text-[13px] hover:underline underline-offset-4", !n.readAt && "font-medium")}>

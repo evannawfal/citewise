@@ -69,7 +69,7 @@ export default async function Campaign({ params, searchParams }: { params: Promi
           const n = k ? (stats[k] ?? 0) : msgs.length;
           if (k && !n) return null;
           return (
-            <Link key={k ?? "all"} href={`/p/${projectId}/outreach/campaigns/${c.id}${k ? `?status=${k}` : ""}`} className={`h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center gap-1.5 border ${(filter ?? null) === k ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised"}`}>
+            <Link key={k ?? "all"} href={`/p/${projectId}/outreach/campaigns/${c.id}${k ? `?status=${k}` : ""}`} className={`h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center gap-1.5 border ${(filter ?? null) === k ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised"}`}>
               {k ? LABEL[k] : "All"} <span className="font-mono text-ink-3 tnum">{n}</span>
             </Link>
           );
@@ -87,7 +87,7 @@ export default async function Campaign({ params, searchParams }: { params: Promi
             </Panel>
           )}
           {shown.map(({ m, c: ct }) => (
-            <section key={m.id} className="bg-card border border-line rounded-[12px]">
+            <section key={m.id} className="bg-card border border-line rounded-[8px]">
               <header className="flex flex-wrap items-center justify-between gap-2 px-4 py-2 min-h-11 border-b border-line">
                 <span className="text-[13px] min-w-0 truncate">
                   <span className="font-medium">{[ct.firstName, ct.lastName].filter(Boolean).join(" ") || ct.email}</span>
@@ -155,7 +155,7 @@ export default async function Campaign({ params, searchParams }: { params: Promi
               <legend className="text-[12px] font-medium text-ink-2 mb-1">Send from</legend>
               {boxes.map((b) => (
                 <label key={b.id} className="flex items-center gap-2 text-[13px]">
-                  <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={c.inboxIds.includes(b.id)} className="accent-[#23664c]" />
+                  <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={c.inboxIds.includes(b.id)} className="accent-[#1b1b18]" />
                   {b.sendAs ?? b.email}
                 </label>
               ))}

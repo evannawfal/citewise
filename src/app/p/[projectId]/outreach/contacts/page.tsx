@@ -41,7 +41,7 @@ export default async function Contacts({ params, searchParams }: { params: Promi
         title="Contacts"
         sub={`People you can reach, shared across the workspace. ${total.toLocaleString()} in total.`}
         actions={
-          <a href="/api/exports/contacts" className="h-8 px-3 inline-flex items-center rounded-[8px] border border-line-strong bg-card hover:bg-raised text-[13px] font-medium">
+          <a href="/api/exports/contacts" className="h-8 px-3 inline-flex items-center rounded-[6px] border border-line-strong bg-card hover:bg-raised text-[13px] font-medium">
             Export CSV
           </a>
         }
@@ -113,7 +113,7 @@ export default async function Contacts({ params, searchParams }: { params: Promi
                       {rows.map((c) => (
                         <tr key={c.id}>
                           <td>
-                            <input type="checkbox" name="ids" value={c.id} className="accent-[#23664c]" aria-label={`Select ${c.email ?? c.firstName}`} />
+                            <input type="checkbox" name="ids" value={c.id} className="accent-[#1b1b18]" aria-label={`Select ${c.email ?? c.firstName}`} />
                           </td>
                           <td className="whitespace-nowrap">
                             {[c.firstName, c.lastName].filter(Boolean).join(" ") || <span className="text-ink-3">No name</span>}

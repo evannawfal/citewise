@@ -114,7 +114,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
                 <legend className="text-[12px] font-medium text-ink-2 mb-1">Engines</legend>
                 {choosable.map((p) => (
                   <label key={p.id} className="flex items-center gap-2 text-[13px]">
-                    <input type="checkbox" name="platforms" value={p.id} defaultChecked={project.platforms.includes(p.id)} className="accent-[#23664c]" />
+                    <input type="checkbox" name="platforms" value={p.id} defaultChecked={project.platforms.includes(p.id)} className="accent-[#1b1b18]" />
                     {p.label}
                     {!project.isDemo && !platformConfigured(p.id) && <span className="text-[12px] text-ink-3">not connected, skipped</span>}
                     {p.addon && <span className="text-[12px] text-ink-3">add-on</span>}
@@ -157,7 +157,7 @@ export default async function Settings({ params, searchParams }: { params: Promi
                   </select>
                 </Field>
                 <label className="flex items-center gap-2 text-[13px] self-end h-8">
-                  <input type="checkbox" name="claude" defaultChecked={plan.claudeAddon} className="accent-[#23664c]" /> Claude add-on
+                  <input type="checkbox" name="claude" defaultChecked={plan.claudeAddon} className="accent-[#1b1b18]" /> Claude add-on
                 </label>
                 <div className="col-span-2 flex justify-between items-center">
                   <span className="text-[12px] text-ink-3">Billing is not connected; this sets limits only.</span>

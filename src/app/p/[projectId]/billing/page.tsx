@@ -94,8 +94,8 @@ export default async function Billing({ params, searchParams }: { params: Promis
               <form action={billingTopup.bind(null, projectId)} className="grid gap-2">
                 <div className="grid grid-cols-2 gap-2">
                   {TOPUP_PACKS.map((p, i) => (
-                    <label key={p.credits} className="flex items-center gap-2 rounded-[8px] border border-line px-3 h-10 text-[13px] has-[:checked]:border-accent cursor-pointer">
-                      <input type="radio" name="pack" value={p.credits} defaultChecked={i === 1} className="accent-[#23664c]" />
+                    <label key={p.credits} className="flex items-center gap-2 rounded-[6px] border border-line px-3 h-10 text-[13px] has-[:checked]:border-accent cursor-pointer">
+                      <input type="radio" name="pack" value={p.credits} defaultChecked={i === 1} className="accent-[#1b1b18]" />
                       <span className="tnum">{p.credits.toLocaleString()}</span>
                       <span className="ml-auto text-ink-3 tnum">US${p.usd}</span>
                     </label>
@@ -155,7 +155,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
               </select>
             </Field>
             <label className="flex items-center gap-2 text-[13px] self-end h-8">
-              <input type="checkbox" name="claude" defaultChecked={plan.claudeAddon} className="accent-[#23664c]" /> Claude add-on
+              <input type="checkbox" name="claude" defaultChecked={plan.claudeAddon} className="accent-[#1b1b18]" /> Claude add-on
             </label>
             <div className="col-span-2 flex justify-between items-center gap-3">
               <span className="text-[12px] text-ink-3">{owner ? "History is kept when the plan changes." : "Only the owner can change the plan."}</span>

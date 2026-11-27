@@ -50,7 +50,7 @@ export default async function Sources({ params, searchParams }: { params: Promis
                   {domains.slice(0, 100).map((d) => (
                     <tr key={d.domain}>
                       <td>
-                        <Link href={`/p/${projectId}/answers?cited=${encodeURIComponent(d.domain)}&range=${rangeDays}`} className={`hover:underline underline-offset-4 ${d.type === "owned" ? "font-medium text-accent-ink" : ""}`}>
+                        <Link href={`/p/${projectId}/answers?cited=${encodeURIComponent(d.domain)}&range=${rangeDays}`} className={`hover:underline underline-offset-4 ${d.type === "owned" ? "font-medium hl" : ""}`}>
                           {d.domain}
                         </Link>
                       </td>

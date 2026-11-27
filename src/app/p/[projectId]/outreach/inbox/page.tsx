@@ -50,7 +50,7 @@ export default async function Inbox({ params, searchParams }: { params: Promise<
             <ul className="divide-y divide-line max-h-[70dvh] overflow-y-auto">
               {shown.map((t) => (
                 <li key={t.id}>
-                  <Link href={`${base}?thread=${t.id}${sp.filter ? `&filter=${sp.filter}` : ""}`} className={cx("block px-4 py-2.5", t.id === current?.id ? "bg-raised" : "hover:bg-[#fbfbfb]")}>
+                  <Link href={`${base}?thread=${t.id}${sp.filter ? `&filter=${sp.filter}` : ""}`} className={cx("block px-4 py-2.5", t.id === current?.id ? "bg-raised" : "hover:bg-[#fafaf7]")}>
                     <span className={cx("block text-[13px] truncate", t.unread && t.hasReply ? "font-medium" : "")}>{t.subject}</span>
                     <span className="block text-[12px] text-ink-3">
                       {t.hasReply ? "Replied, " : ""}

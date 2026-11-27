@@ -142,7 +142,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                           @@ -{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@
                         </div>
                         {h.lines.map((l, j) => (
-                          <div key={j} className={`px-4 whitespace-pre ${l.kind === "add" ? "bg-[#e9f5ee] text-[#14532d]" : l.kind === "remove" ? "bg-[#fbeceb] text-[#7f1d1d]" : "text-ink-2"}`}>
+                          <div key={j} className={`px-4 whitespace-pre ${l.kind === "add" ? "bg-[#e7f1e9] text-[#174f2c]" : l.kind === "remove" ? "bg-[#f9e7e5] text-[#7a1712]" : "text-ink-2"}`}>
                             {l.kind === "add" ? "+ " : l.kind === "remove" ? "- " : "  "}
                             {l.text}
                           </div>
@@ -275,7 +275,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                     </SubmitButton>
                   </form>
                   {a.kind === "outreach" && (
-                    <Link href={`/p/${projectId}/outreach/campaigns?action=${a.id}`} className="h-8 px-3 rounded-[8px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised">
+                    <Link href={`/p/${projectId}/outreach/campaigns?action=${a.id}`} className="h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised">
                       Start an email campaign
                     </Link>
                   )}

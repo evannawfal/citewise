@@ -110,7 +110,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
                 <span className="font-mono text-[12px] text-ink-3 tnum">{l.rank ?? "–"}</span>
                 <div className="min-w-0">
                   <div className="flex items-baseline justify-between gap-2">
-                    <Link href={answersHref(`&company=${l.key}`)} className={`truncate hover:underline underline-offset-4 ${l.isBrand ? "font-medium" : ""}`}>
+                    <Link href={answersHref(`&company=${l.key}`)} className={`truncate hover:underline underline-offset-4 ${l.isBrand ? "font-medium hl" : ""}`}>
                       {l.name}
                     </Link>
                     <span className="text-[12px] text-ink-3 tnum shrink-0">{l.averagePosition != null ? `pos ${l.averagePosition.toFixed(1)}` : ""}</span>
@@ -246,7 +246,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
                         <td className="num tnum">{t.brandRank}</td>
                         <td>
                           {lead.isBrand ? (
-                            <span className="text-[13px] text-accent-ink font-medium">{lead.name}</span>
+                            <span className="text-[13px] font-medium hl">{lead.name}</span>
                           ) : (
                             <span className="text-[13px]">
                               {lead.name} <span className="text-ink-3 tnum">{fmtPct(lead.visibility.pct)}</span>

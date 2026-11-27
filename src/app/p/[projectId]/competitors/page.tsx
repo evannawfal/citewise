@@ -46,7 +46,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
                   return (
                     <tr key={l.key}>
                       <td>
-                        <Link href={`/p/${projectId}/answers?company=${l.key}`} className={`hover:underline underline-offset-4 ${l.isBrand ? "font-medium" : ""}`}>
+                        <Link href={`/p/${projectId}/answers?company=${l.key}`} className={`hover:underline underline-offset-4 ${l.isBrand ? "font-medium hl" : ""}`}>
                           {l.name}
                         </Link>
                         {l.isBrand && <span className="text-[12px] text-ink-3"> (you)</span>}

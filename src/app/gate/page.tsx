@@ -21,11 +21,11 @@ export default async function Gate({ searchParams }: { searchParams: Promise<{ e
             required
             autoFocus
             autoComplete="current-password"
-            className="h-10 w-full rounded-[8px] border border-line-strong bg-card px-3 text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
+            className="h-10 w-full rounded-[6px] border border-line-strong bg-card px-3 text-[14px] focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15"
           />
         </label>
         {error && <p className="text-[13px] text-neg">{error === "wait" ? "Too many attempts. Try again in a few minutes." : "That password is not right."}</p>}
-        <button className="h-10 rounded-[8px] bg-accent text-white text-[14px] font-medium hover:bg-accent-ink transition-colors">Continue</button>
+        <button className="h-10 rounded-[6px] bg-accent text-white text-[14px] font-medium hover:bg-accent-ink transition-colors">Continue</button>
       </form>
     </main>
   );

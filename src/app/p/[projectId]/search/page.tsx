@@ -76,7 +76,7 @@ export default async function Search({ params, searchParams }: { params: Promise
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[13px] text-ink-2">{siteError ?? (pickConn ? "That Google account has no verified Search Console properties." : "Sign in with the Google account that can see this site in Search Console. Access is read only.")}</p>
-              <a href={`/api/google/connect?purpose=search_console&projectId=${projectId}&returnTo=${encodeURIComponent(base)}`} className="h-8 px-3 inline-flex items-center rounded-[8px] bg-accent text-white hover:bg-accent-ink text-[13px] font-medium">
+              <a href={`/api/google/connect?purpose=search_console&projectId=${projectId}&returnTo=${encodeURIComponent(base)}`} className="h-8 px-3 inline-flex items-center rounded-[6px] bg-accent text-white hover:bg-accent-ink text-[13px] font-medium">
                 Connect Search Console
               </a>
             </div>
@@ -91,10 +91,10 @@ export default async function Search({ params, searchParams }: { params: Promise
             {site.syncError && <span className="text-neg"> Last sync failed: {site.syncError}</span>}
           </p>
           <div className="flex gap-1 mb-3">
-            <Link href={base} className={`h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border ${sp.view !== "questions" ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2"}`}>
+            <Link href={base} className={`h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border ${sp.view !== "questions" ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2"}`}>
               All queries
             </Link>
-            <Link href={`${base}?view=questions`} className={`h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border ${sp.view === "questions" ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2"}`}>
+            <Link href={`${base}?view=questions`} className={`h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border ${sp.view === "questions" ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2"}`}>
               Questions
             </Link>
           </div>

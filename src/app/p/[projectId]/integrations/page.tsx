@@ -138,7 +138,7 @@ export default async function Integrations({ params, searchParams }: { params: P
               <legend className="sr-only">Categories</legend>
               {CATS.map((c) => (
                 <label key={c.id} className="text-[12px] text-ink-2 inline-flex items-center gap-1.5">
-                  <input type="checkbox" name="categories" value={c.id} defaultChecked={c.id !== "status_update"} className="accent-[#23664c]" />
+                  <input type="checkbox" name="categories" value={c.id} defaultChecked={c.id !== "status_update"} className="accent-[#1b1b18]" />
                   {c.label}
                 </label>
               ))}
@@ -161,7 +161,7 @@ export default async function Integrations({ params, searchParams }: { params: P
                 {d.statusMessage && <p className="text-[12px] text-neg">{d.statusMessage}</p>}
                 <form action={A2.destinationPolicy.bind(null, projectId, d.id)} className="flex flex-wrap items-center gap-3 text-[13px]">
                   <label className="inline-flex items-center gap-1.5">
-                    <input type="checkbox" name="autoPublish" defaultChecked={d.autoPublish} className="accent-[#23664c]" /> Publish automatically
+                    <input type="checkbox" name="autoPublish" defaultChecked={d.autoPublish} className="accent-[#1b1b18]" /> Publish automatically
                   </label>
                   <select name="cadence" defaultValue={d.publishCadence ?? "weekly"} className={selectClass + " h-7 w-[110px] text-[12px]"} aria-label="Cadence">
                     <option value="daily">Daily</option>

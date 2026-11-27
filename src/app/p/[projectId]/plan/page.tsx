@@ -43,7 +43,7 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
     if (sp.status) q.set("status", sp.status);
     const on = (sp.kind ?? null) === k;
     return (
-      <Link key={label} href={`${base}${q.size ? `?${q}` : ""}`} className={cx("h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center gap-1.5 border", on ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
+      <Link key={label} href={`${base}${q.size ? `?${q}` : ""}`} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center gap-1.5 border", on ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
         {label} <span className="font-mono text-ink-3 tnum">{n}</span>
       </Link>
     );
@@ -103,7 +103,7 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                   repoHint: gh ? `${gh.dest.owner}/${gh.dest.repo}` : null,
                 });
                 return (
-                  <li key={a.id} className="px-4 py-3 grid md:grid-cols-[32px_1fr_auto] gap-x-3 gap-y-2 items-start hover:bg-[#fbfbfb] transition-colors">
+                  <li key={a.id} className="px-4 py-3 grid md:grid-cols-[32px_1fr_auto] gap-x-3 gap-y-2 items-start hover:bg-[#fafaf7] transition-colors">
                     <span className="font-mono text-[12px] text-ink-3 tnum pt-0.5">{a.rank}</span>
                     <div className="min-w-0">
                       <Link href={`${base}/${a.id}`} className="text-[14px] hover:underline underline-offset-4">
@@ -132,7 +132,7 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                         </>
                       )}
                       {a.status !== "suggested" && (
-                        <Link href={`${base}/${a.id}`} className="h-7 px-2.5 rounded-[8px] border border-line-strong bg-card text-[12px] font-medium inline-flex items-center hover:bg-raised">
+                        <Link href={`${base}/${a.id}`} className="h-7 px-2.5 rounded-[6px] border border-line-strong bg-card text-[12px] font-medium inline-flex items-center hover:bg-raised">
                           {a.status === "in_progress" ? "View work" : a.status === "verified" || a.status === "unverified" || a.status === "done" ? "See results" : "Open"}
                         </Link>
                       )}

@@ -30,7 +30,7 @@ export default async function Onboarding() {
           <div>
             <p className="text-[14px] font-medium">Let your agent set it up</p>
             <p className="text-[13px] text-ink-2 mt-1">Claude Code, Cursor or any agent with your site in front of it can propose the setup. It gets a link and a code to show you; you approve here.</p>
-            <pre className="mt-2 font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[8px] overflow-x-auto">{`POST ${appUrl("/api/v1/agent-connect")}
+            <pre className="mt-2 font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[6px] overflow-x-auto">{`POST ${appUrl("/api/v1/agent-connect")}
 {"site": "yourcompany.com", "competitors": [...], "prompts": [...]}`}</pre>
           </div>
           <div>

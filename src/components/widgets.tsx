@@ -3,21 +3,21 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-const TICK = { fontSize: 11, fill: "#6e6e6e", fontFamily: "var(--font-geist-mono)" };
+const TICK = { fontSize: 11, fill: "#69695f", fontFamily: "var(--font-plex-mono)" };
 const TIP = { borderRadius: 10, border: "1px solid rgba(23,23,23,0.1)", boxShadow: "0 8px 24px rgba(0,0,0,0.06)", fontSize: 12 };
 // First series in the accent, the rest in neutral steps
-const COLORS = ["#23664c", "#3f3f46", "#8a8a91", "#b5764a", "#5a7fa8", "#a3a3a8"];
+const COLORS = ["#a37800", "#33332e", "#8b8b82", "#9a6a4f", "#5d7385", "#a9a9a0"];
 
 // A chart the agent drew from data it read with its tools.
 export function SmallChart({ title, chartType, data, xKey, series, height = 220 }: { title?: string; chartType: "bar" | "line"; data: Record<string, string | number>[]; xKey: string; series: string[]; height?: number }) {
   return (
-    <figure className="border border-line rounded-[10px] p-3 bg-card">
+    <figure className="border border-line rounded-[7px] p-3 bg-card">
       {title && <figcaption className="text-[12px] text-ink-2 mb-2">{title}</figcaption>}
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           {chartType === "bar" ? (
             <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -16 }}>
-              <CartesianGrid stroke="rgba(23,23,23,0.06)" vertical={false} />
+              <CartesianGrid stroke="rgba(27,27,24,0.07)" vertical={false} />
               <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={TICK} minTickGap={8} />
               <YAxis tickLine={false} axisLine={false} tick={TICK} />
               <Tooltip contentStyle={TIP} cursor={{ fill: "rgba(23,23,23,0.04)" }} />
@@ -27,7 +27,7 @@ export function SmallChart({ title, chartType, data, xKey, series, height = 220 
             </BarChart>
           ) : (
             <LineChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -16 }}>
-              <CartesianGrid stroke="rgba(23,23,23,0.06)" vertical={false} />
+              <CartesianGrid stroke="rgba(27,27,24,0.07)" vertical={false} />
               <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={TICK} minTickGap={16} />
               <YAxis tickLine={false} axisLine={false} tick={TICK} />
               <Tooltip contentStyle={TIP} />
@@ -68,7 +68,7 @@ export function Composer({ name, placeholder, disabled, rows = 3, defaultValue }
           e.currentTarget.form?.requestSubmit();
         }
       }}
-      className="w-full rounded-[10px] border border-line-strong bg-card px-3 py-2.5 text-[14px] leading-[22px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 resize-y"
+      className="w-full rounded-[7px] border border-line-strong bg-card px-3 py-2.5 text-[14px] leading-[22px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 resize-y"
     />
   );
 }
@@ -97,7 +97,7 @@ export function CsvDrop({ name, children }: { name: string; children?: ReactNode
         setOver(false);
         void read(e.dataTransfer.files[0]);
       }}
-      className={`rounded-[10px] border border-dashed px-4 py-6 text-center text-[13px] transition-colors duration-150 ${over ? "border-accent bg-accent-soft" : "border-line-strong bg-raised"}`}
+      className={`rounded-[7px] border border-dashed px-4 py-6 text-center text-[13px] transition-colors duration-150 ${over ? "border-accent bg-mark-soft" : "border-line-strong bg-raised"}`}
     >
       <input ref={hidden} type="hidden" name={name} />
       <p className="text-ink-2">{file ?? "Drop a CSV file here"}</p>
@@ -113,8 +113,8 @@ export function CsvDrop({ name, children }: { name: string; children?: ReactNode
 // Render a slideshow slide at Instagram's 4:5 and download it as a PNG.
 export function SlideCanvas({ heading, body, index, total, style, brand }: { heading: string; body?: string; index: number; total: number; style: "light" | "dark" | "accent"; brand: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const bg = style === "dark" ? "#141415" : style === "accent" ? "#23664c" : "#fafaf7";
-  const fg = style === "light" ? "#171717" : "#f4f4f2";
+  const bg = style === "dark" ? "#1b1b18" : style === "accent" ? "#f7d94c" : "#f6f6f3";
+  const fg = style === "dark" ? "#f6f6f3" : "#1b1b18";
   const draw = (c: HTMLCanvasElement | null) => {
     if (!c) return;
     const g = c.getContext("2d");
@@ -127,7 +127,7 @@ export function SlideCanvas({ heading, body, index, total, style, brand }: { hea
     g.fillRect(0, 0, W, H);
     g.fillStyle = fg;
     const wrap = (text: string, size: number, weight: number, y: number, maxLines: number) => {
-      g.font = `${weight} ${size}px Geist, ui-sans-serif, system-ui, sans-serif`;
+      g.font = `${weight} ${size}px ${getComputedStyle(document.body).fontFamily}`;
       const words = text.split(/\s+/);
       let line = "";
       let lines = 0;
@@ -149,7 +149,7 @@ export function SlideCanvas({ heading, body, index, total, style, brand }: { hea
       wrap(body, 44, 400, y + 40, 10);
       g.globalAlpha = 1;
     }
-    g.font = "500 32px Geist, ui-sans-serif, system-ui, sans-serif";
+    g.font = `500 32px ${getComputedStyle(document.body).fontFamily}`;
     g.globalAlpha = 0.6;
     g.fillText(brand, 80, H - 90);
     g.textAlign = "right";
@@ -164,7 +164,7 @@ export function SlideCanvas({ heading, body, index, total, style, brand }: { hea
           ref.current = c;
           draw(c);
         }}
-        className="w-full aspect-[4/5] rounded-[8px] border border-line"
+        className="w-full aspect-[4/5] rounded-[6px] border border-line"
         aria-label={heading}
       />
       <button

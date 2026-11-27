@@ -19,7 +19,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
           {error && <p className="mt-4 text-[13px] text-neg">{error}</p>}
           <div className="mt-8 grid gap-3">
             {googleConfigured() && (
-              <a href={`/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="h-10 rounded-[8px] border border-line-strong bg-card hover:bg-raised flex items-center justify-center gap-2 text-[14px] font-medium transition-colors">
+              <a href={`/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="h-10 rounded-[6px] border border-line-strong bg-card hover:bg-raised flex items-center justify-center gap-2 text-[14px] font-medium transition-colors">
                 Continue with Google
               </a>
             )}
@@ -29,8 +29,8 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
         </div>
         <p className="text-[12px] text-ink-3">Answers are collected through each provider&apos;s official API or a licensed data source.</p>
       </section>
-      <aside className="hidden lg:flex items-center justify-center bg-[#f2f2f0] border-l border-line p-12">
-        <figure className="max-w-[520px] w-full bg-card border border-line rounded-[14px] shadow-[0_8px_24px_rgba(0,0,0,0.06)] p-6">
+      <aside className="hidden lg:flex items-center justify-center bg-raised border-l border-line p-12">
+        <figure className="max-w-[520px] w-full bg-card border border-line rounded-[9px] shadow-[0_8px_24px_rgba(27,27,24,0.08)] p-6">
           <figcaption className="flex items-center justify-between text-[12px] text-ink-3">
             <span>ChatGPT: &quot;best invoicing software for freelancers&quot;</span>
             <span className="font-mono">Nov 21, 14:02 UTC</span>

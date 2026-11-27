@@ -53,16 +53,16 @@ export default async function Social({ params, searchParams }: { params: Promise
           ["replied", "Replied"],
           ["ignored", "Ignored"],
         ].map(([k, l]) => (
-          <Link key={k} href={q("status", k)} className={cx("h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border", (sp.status ?? "new") === k ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
+          <Link key={k} href={q("status", k)} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border", (sp.status ?? "new") === k ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
             {l}
           </Link>
         ))}
         <span className="w-px h-4 bg-line mx-2" />
-        <Link href={q("intent", sp.intent === "asking_for_recommendation" ? null : "asking_for_recommendation")} className={cx("h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border", sp.intent ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
+        <Link href={q("intent", sp.intent === "asking_for_recommendation" ? null : "asking_for_recommendation")} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border", sp.intent ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
           Asking for a recommendation
         </Link>
         {SOCIAL_PLATFORMS.filter((p) => monitors.some((m) => m.platforms.includes(p.id))).map((p) => (
-          <Link key={p.id} href={q("platform", sp.platform === p.id ? null : p.id)} className={cx("h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border", sp.platform === p.id ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
+          <Link key={p.id} href={q("platform", sp.platform === p.id ? null : p.id)} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border", sp.platform === p.id ? "bg-card border-line-strong font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
             {p.label}
           </Link>
         ))}
@@ -79,7 +79,7 @@ export default async function Social({ params, searchParams }: { params: Promise
               {selected.replyDraft ? (
                 <div className="mt-4 grid gap-2">
                   <p className="text-[12px] text-ink-3">Draft reply. Post it yourself, then mark it replied.</p>
-                  <p className="text-[14px] leading-[22px] whitespace-pre-wrap bg-raised rounded-[10px] p-3">{selected.replyDraft}</p>
+                  <p className="text-[14px] leading-[22px] whitespace-pre-wrap bg-raised rounded-[7px] p-3">{selected.replyDraft}</p>
                   <div className="flex gap-2 justify-end">
                     <CopyButton text={selected.replyDraft} label="Copy reply" size="sm" />
                     <form action={postStatus.bind(null, projectId, selected.id, "replied")}>
@@ -182,7 +182,7 @@ export default async function Social({ params, searchParams }: { params: Promise
               <fieldset className="grid grid-cols-2 gap-1">
                 {SOCIAL_PLATFORMS.map((p) => (
                   <label key={p.id} className="text-[13px] inline-flex items-center gap-1.5" title={!socialConfigured(p.id) ? `Needs ${p.requires}` : undefined}>
-                    <input type="checkbox" name="platforms" value={p.id} disabled={!socialConfigured(p.id)} defaultChecked={p.id === "reddit" || p.id === "hackernews"} className="accent-[#23664c]" />
+                    <input type="checkbox" name="platforms" value={p.id} disabled={!socialConfigured(p.id)} defaultChecked={p.id === "reddit" || p.id === "hackernews"} className="accent-[#1b1b18]" />
                     <span className={socialConfigured(p.id) ? "" : "text-ink-3"}>{p.label}</span>
                   </label>
                 ))}

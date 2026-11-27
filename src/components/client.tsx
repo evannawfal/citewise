@@ -9,7 +9,7 @@ const cx = (...xs: (string | false | null | undefined)[]) => xs.filter(Boolean).
 
 const variants = {
   primary: "bg-accent text-white hover:bg-accent-ink",
-  secondary: "bg-card text-ink border border-line-strong hover:bg-raised shadow-[0_1px_2px_rgba(0,0,0,0.04)]",
+  secondary: "bg-card text-ink border border-line-strong hover:bg-raised shadow-[0_1px_0_rgba(27,27,24,0.04)]",
   ghost: "text-ink-2 hover:bg-raised hover:text-ink",
   danger: "bg-card text-neg border border-line-strong hover:bg-neg-soft",
 };
@@ -53,7 +53,7 @@ export function SubmitButton({
         if (confirm && !window.confirm(confirm)) e.preventDefault();
       }}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none",
+        "inline-flex items-center justify-center gap-2 rounded-[6px] font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:opacity-60 disabled:pointer-events-none",
         size === "sm" ? "h-7 px-2.5 text-[12px]" : "h-8 px-3 text-[13px]",
         variants[variant],
         className,
@@ -76,7 +76,7 @@ export function CopyButton({ text, label = "Copy", size = "md", variant = "secon
         setTimeout(() => setDone(false), 1600);
       }}
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
+        "inline-flex items-center justify-center gap-2 rounded-[6px] font-medium whitespace-nowrap transition-[background-color,color,transform] duration-150 active:scale-[0.98]",
         size === "sm" ? "h-7 px-2.5 text-[12px]" : "h-8 px-3 text-[13px]",
         variants[variant],
       )}

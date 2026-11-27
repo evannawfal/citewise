@@ -112,7 +112,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                 {boxes.length ? (
                   boxes.map((b) => (
                     <label key={b.id} className="flex items-center gap-2 text-[13px]">
-                      <input type="checkbox" name="inboxIds" value={b.id} defaultChecked className="accent-[#23664c]" />
+                      <input type="checkbox" name="inboxIds" value={b.id} defaultChecked className="accent-[#1b1b18]" />
                       <span className="truncate">{b.sendAs ?? b.email}</span>
                     </label>
                   ))

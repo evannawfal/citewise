@@ -24,14 +24,14 @@ export function FilterBar({
       {groups.map((g) => (
         <div key={g.key} className="flex flex-wrap items-center gap-1" role="group" aria-label={g.label}>
           {g.allLabel && (
-            <Link href={href(g.key, null)} className={cx("h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border whitespace-nowrap", !params[g.key] ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
+            <Link href={href(g.key, null)} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border whitespace-nowrap", !params[g.key] ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
               {g.allLabel}
             </Link>
           )}
           {g.options.map((o) => {
             const on = params[g.key] === o.value || (!params[g.key] && o.value === g.defaultValue);
             return (
-              <Link key={o.value} href={href(g.key, o.value)} className={cx("h-7 px-2.5 rounded-[7px] text-[12px] inline-flex items-center border whitespace-nowrap", on ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
+              <Link key={o.value} href={href(g.key, o.value)} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center border whitespace-nowrap", on ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
                 {o.label}
               </Link>
             );

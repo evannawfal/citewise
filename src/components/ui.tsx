@@ -64,10 +64,10 @@ type BtnProps = { children: ReactNode; variant?: "primary" | "secondary" | "ghos
 
 const btnClass = ({ variant = "secondary", size = "md", className }: Omit<BtnProps, "children">) =>
   cx(
-    "inline-flex items-center justify-center gap-2 rounded-[8px] font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none",
+    "inline-flex items-center justify-center gap-2 rounded-[6px] font-medium whitespace-nowrap transition-[background-color,border-color,color,transform] duration-150 active:scale-[0.98] disabled:opacity-50 disabled:pointer-events-none",
     size === "sm" ? "h-7 px-2.5 text-[12px]" : "h-8 px-3 text-[13px]",
     variant === "primary" && "bg-accent text-white hover:bg-accent-ink",
-    variant === "secondary" && "bg-card text-ink border border-line-strong hover:bg-raised shadow-[0_1px_2px_rgba(0,0,0,0.04)]",
+    variant === "secondary" && "bg-card text-ink border border-line-strong hover:bg-raised shadow-[0_1px_0_rgba(27,27,24,0.04)]",
     variant === "ghost" && "text-ink-2 hover:bg-raised hover:text-ink",
     variant === "danger" && "bg-card text-neg border border-line-strong hover:bg-neg-soft",
     className,
@@ -97,10 +97,10 @@ export function ButtonLink({ href, children, variant, size, className, external 
 const DOT: Record<string, string> = {
   green: "bg-pos",
   red: "bg-neg",
-  amber: "bg-warn",
-  gray: "bg-ink-3",
-  accent: "bg-accent",
-  blue: "bg-[#5a7fa8]",
+  amber: "bg-[#c07a14]",
+  gray: "bg-[#a9a9a0]",
+  accent: "bg-ink",
+  blue: "bg-[#5d7385]",
 };
 
 export function Status({ tone = "gray", children, className }: { tone?: keyof typeof DOT; children: ReactNode; className?: string }) {
@@ -113,12 +113,12 @@ export function Status({ tone = "gray", children, className }: { tone?: keyof ty
 }
 
 export function Tag({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cx("inline-flex items-center h-5 px-1.5 rounded-[5px] border border-line text-[11px] leading-none text-ink-2 bg-card whitespace-nowrap", className)}>{children}</span>;
+  return <span className={cx("inline-flex items-center h-5 px-1.5 rounded-[3px] border border-line text-[11px] leading-none text-ink-2 bg-card whitespace-nowrap", className)}>{children}</span>;
 }
 
 export function Panel({ title, meta, actions, children, className, pad = true }: { title?: ReactNode; meta?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; pad?: boolean }) {
   return (
-    <section className={cx("bg-card border border-line rounded-[12px] shadow-[0_1px_2px_rgba(0,0,0,0.04)] min-w-0", className)}>
+    <section className={cx("bg-card border border-line rounded-[8px] shadow-[0_1px_0_rgba(27,27,24,0.04)] min-w-0", className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 min-h-11 border-b border-line">
           <div className="flex items-baseline gap-2 min-w-0">
@@ -137,7 +137,7 @@ export function PageHeader({ title, sub, actions }: { title: ReactNode; sub?: Re
   return (
     <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
       <div className="min-w-0">
-        <h1 className="text-[22px] leading-[28px] font-medium">{title}</h1>
+        <h1 className="text-[24px] leading-[30px] font-semibold tracking-[-0.01em]">{title}</h1>
         {sub && <p className="text-[13px] text-ink-2 mt-1 max-w-[72ch]">{sub}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -159,10 +159,10 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "warn" | "
   return (
     <div
       className={cx(
-        "rounded-[10px] border px-3 py-2 text-[13px]",
+        "rounded-[7px] border px-3 py-2 text-[13px]",
         tone === "info" && "border-line bg-raised text-ink-2",
-        tone === "warn" && "border-[#ecd9b5] bg-warn-soft text-[#6b4205]",
-        tone === "error" && "border-[#efc9c6] bg-neg-soft text-[#7f1d1d]",
+        tone === "warn" && "border-[#ead7bf] bg-warn-soft text-[#6b3d08]",
+        tone === "error" && "border-[#efc8c4] bg-neg-soft text-[#7a1712]",
       )}
     >
       {children}
@@ -172,7 +172,7 @@ export function Notice({ tone = "info", children }: { tone?: "info" | "warn" | "
 
 export function Stat({ label, value, sub, foot }: { label: string; value: ReactNode; sub?: ReactNode; foot?: ReactNode }) {
   return (
-    <div className="bg-card border border-line rounded-[12px] p-4 shadow-[0_1px_2px_rgba(0,0,0,0.04)] min-w-0">
+    <div className="bg-card border border-line rounded-[8px] p-4 shadow-[0_1px_0_rgba(27,27,24,0.04)] min-w-0">
       <p className="text-[12px] text-ink-3">{label}</p>
       <div className="mt-2 flex items-baseline gap-2">
         <span className="text-[28px] leading-none font-medium tnum">{value}</span>
@@ -196,15 +196,15 @@ export function Field({ label, hint, children, htmlFor }: { label: string; hint?
 }
 
 export const inputClass =
-  "h-8 w-full rounded-[8px] border border-line-strong bg-card px-2.5 text-[13px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-[border-color,box-shadow] duration-150";
+  "h-8 w-full rounded-[6px] border border-line-strong bg-card px-2.5 text-[13px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 transition-[border-color,box-shadow] duration-150";
 export const textareaClass =
-  "w-full rounded-[8px] border border-line-strong bg-card px-2.5 py-2 text-[13px] leading-[20px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
+  "w-full rounded-[6px] border border-line-strong bg-card px-2.5 py-2 text-[13px] leading-[20px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
 export const selectClass = inputClass + " pr-7";
 
 export function Bar({ pct, tone = "neutral" }: { pct: number | null; tone?: "accent" | "neutral" }) {
   return (
     <div className="h-1.5 w-full rounded-full bg-sunken overflow-hidden" aria-hidden>
-      <div className={cx("h-full rounded-full", tone === "accent" ? "bg-accent" : "bg-[#a3a3a8]")} style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} />
+      <div className={cx("h-full rounded-full", tone === "accent" ? "bg-[#e3bd12]" : "bg-[#b3b3aa]")} style={{ width: `${Math.max(0, Math.min(100, pct ?? 0))}%` }} />
     </div>
   );
 }
@@ -237,11 +237,11 @@ export function Tabs({ items, current }: { items: { href: string; label: string;
 }
 
 export function Code({ children, className }: { children: ReactNode; className?: string }) {
-  return <code className={cx("font-mono text-[12px] bg-raised px-1.5 py-0.5 rounded-[5px] break-all", className)}>{children}</code>;
+  return <code className={cx("font-mono text-[12px] bg-raised px-1.5 py-0.5 rounded-[3px] break-all", className)}>{children}</code>;
 }
 
 export function Pre({ children }: { children: ReactNode }) {
-  return <pre className="font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[8px] overflow-x-auto whitespace-pre">{children}</pre>;
+  return <pre className="font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[6px] overflow-x-auto whitespace-pre">{children}</pre>;
 }
 
 export function KV({ rows }: { rows: [ReactNode, ReactNode][] }) {

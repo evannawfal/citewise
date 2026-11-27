@@ -58,7 +58,7 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
               <li key={q}>
                 <form action={send}>
                   <input type="hidden" name="text" value={q} />
-                  <button disabled={!ok} className="w-full text-left text-[13px] leading-[19px] px-3 py-2.5 rounded-[10px] border border-line bg-card hover:bg-raised transition-colors duration-150 disabled:opacity-60">
+                  <button disabled={!ok} className="w-full text-left text-[13px] leading-[19px] px-3 py-2.5 rounded-[7px] border border-line bg-card hover:bg-raised transition-colors duration-150 disabled:opacity-60">
                     {q}
                   </button>
                 </form>

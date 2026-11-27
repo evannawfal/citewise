@@ -7,7 +7,7 @@ import { SubmitButton } from "@/components/client";
 import type { SetupSuggestionT } from "@/lib/services/onboarding";
 
 const input =
-  "h-8 w-full rounded-[8px] border border-line-strong bg-card px-2.5 text-[13px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
+  "h-8 w-full rounded-[6px] border border-line-strong bg-card px-2.5 text-[13px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
 
 type Engine = { id: string; label: string; connected: boolean; requires: string };
 
@@ -162,7 +162,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
             <li key={i} className="grid grid-cols-[1fr_1fr_32px] gap-2">
               <input aria-label="Competitor name" value={c.name} onChange={(e) => setCompetitors(competitors.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className={input} />
               <input aria-label="Competitor domain" value={c.domain} onChange={(e) => setCompetitors(competitors.map((x, j) => (j === i ? { ...x, domain: e.target.value } : x)))} className={input} placeholder="domain.com" />
-              <button type="button" aria-label={`Remove ${c.name}`} onClick={() => setCompetitors(competitors.filter((_, j) => j !== i))} className="size-8 grid place-items-center rounded-[8px] text-ink-3 hover:bg-raised hover:text-ink">
+              <button type="button" aria-label={`Remove ${c.name}`} onClick={() => setCompetitors(competitors.filter((_, j) => j !== i))} className="size-8 grid place-items-center rounded-[6px] text-ink-3 hover:bg-raised hover:text-ink">
                 <X className="size-4" strokeWidth={1.5} />
               </button>
             </li>
@@ -181,7 +181,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
             <li key={i} className="grid grid-cols-[200px_1fr_32px] gap-2">
               <input aria-label="Fact label" value={f.label} onChange={(e) => setFacts(facts.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} className={input} />
               <input aria-label="Fact value" value={f.value} onChange={(e) => setFacts(facts.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} className={input} />
-              <button type="button" aria-label="Remove fact" onClick={() => setFacts(facts.filter((_, j) => j !== i))} className="size-8 grid place-items-center rounded-[8px] text-ink-3 hover:bg-raised hover:text-ink">
+              <button type="button" aria-label="Remove fact" onClick={() => setFacts(facts.filter((_, j) => j !== i))} className="size-8 grid place-items-center rounded-[6px] text-ink-3 hover:bg-raised hover:text-ink">
                 <X className="size-4" strokeWidth={1.5} />
               </button>
             </li>
@@ -206,7 +206,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
                 {prompts.map((p, i) =>
                   p.topic !== t ? null : (
                     <li key={i} className="flex items-center gap-3">
-                      <input type="checkbox" checked={p.on} onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} className="size-4 accent-[#23664c]" aria-label="Track this prompt" />
+                      <input type="checkbox" checked={p.on} onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, on: e.target.checked } : x)))} className="size-4 accent-[#1b1b18]" aria-label="Track this prompt" />
                       <input value={p.text} onChange={(e) => setPrompts(prompts.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)))} className={input + (p.on ? "" : " text-ink-3")} />
                       <span className="w-[76px] shrink-0 text-[12px] text-ink-3">{p.persona}</span>
                     </li>
@@ -220,7 +220,7 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
           <input value={newPrompt} onChange={(e) => setNewPrompt(e.target.value)} placeholder="Add a question" className={input} />
           <button
             type="button"
-            className="h-8 px-3 rounded-[8px] border border-line-strong bg-card text-[13px] font-medium hover:bg-raised"
+            className="h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium hover:bg-raised"
             onClick={() => {
               if (!newPrompt.trim()) return;
               setPrompts([...prompts, { text: newPrompt.trim(), topic: topics[0] ?? "General", persona: "discoverer", intent: "awareness", on: true }]);
@@ -239,10 +239,10 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
         </p>
         <div className="flex items-center gap-2">
           {error && <span className="text-[13px] text-neg">{error}</span>}
-          <button type="button" disabled={pending} onClick={() => submit(false)} className="h-8 px-3 rounded-[8px] border border-line-strong bg-card text-[13px] font-medium hover:bg-raised disabled:opacity-60">
+          <button type="button" disabled={pending} onClick={() => submit(false)} className="h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium hover:bg-raised disabled:opacity-60">
             Save without scanning
           </button>
-          <button type="button" disabled={pending || !chosen.length || !name.trim()} onClick={() => submit(true)} className="h-8 px-3 rounded-[8px] bg-accent text-white text-[13px] font-medium hover:bg-accent-ink disabled:opacity-60">
+          <button type="button" disabled={pending || !chosen.length || !name.trim()} onClick={() => submit(true)} className="h-8 px-3 rounded-[6px] bg-accent text-white text-[13px] font-medium hover:bg-accent-ink disabled:opacity-60">
             {pending ? "Creating" : "Start tracking"}
           </button>
         </div>

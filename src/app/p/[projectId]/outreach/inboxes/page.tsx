@@ -29,7 +29,7 @@ export default async function Inboxes({ params, searchParams }: { params: Promis
         sub="Gmail or Google Workspace accounts that send campaign email. New inboxes start low and send more each day; sends happen only inside each inbox's window and days, a few minutes apart."
         actions={
           googleConnectConfigured() ? (
-            <a href={`/api/google/connect?purpose=gmail&returnTo=${encodeURIComponent(returnTo)}`} className="h-8 px-3 inline-flex items-center rounded-[8px] bg-accent text-white hover:bg-accent-ink text-[13px] font-medium">
+            <a href={`/api/google/connect?purpose=gmail&returnTo=${encodeURIComponent(returnTo)}`} className="h-8 px-3 inline-flex items-center rounded-[6px] bg-accent text-white hover:bg-accent-ink text-[13px] font-medium">
               Connect Gmail
             </a>
           ) : undefined
@@ -84,7 +84,7 @@ export default async function Inboxes({ params, searchParams }: { params: Promis
                   <legend className="text-[12px] font-medium text-ink-2 mb-1 w-full">Days</legend>
                   {DAYS.map((d, i) => (
                     <label key={d} className="text-[13px] inline-flex items-center gap-1.5">
-                      <input type="checkbox" name="days" value={i} defaultChecked={b.sendDays.includes(i)} className="accent-[#23664c]" />
+                      <input type="checkbox" name="days" value={i} defaultChecked={b.sendDays.includes(i)} className="accent-[#1b1b18]" />
                       {d}
                     </label>
                   ))}

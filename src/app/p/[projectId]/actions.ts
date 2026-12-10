@@ -78,7 +78,7 @@ export async function setPromptScopeAction(pid: string, promptId: string, fd: Fo
     "/prompts",
     async () => {
       await setPromptScope(pid, promptId, scope, fd.has("keyword") ? str(fd, "keyword") || null : undefined);
-      if (scope === "category") await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message.replace(/[\r\n]/g, " ")));
+      if (scope === "category") await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message.replace(/[\r\n]/g, "")));
     },
     scope === "category" ? "Counted as a category question." : "Counted as a niche question.",
   );
@@ -129,7 +129,7 @@ export async function acceptSuggestionAction(pid: string, sid: string) {
     if (!sg) throw new Error("Suggestion not found");
     await addPrompts(pid, [{ text: sg.text, topic: sg.topic, persona: sg.persona, intent: sg.intent, source: "suggested", scope: sg.scope, keyword: sg.keyword }]);
     await db.update(s.promptSuggestions).set({ status: "accepted" }).where(eq(s.promptSuggestions.id, sid));
-    if (sg.scope === "category") await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message.replace(/[\r\n]/g, " ")));
+    if (sg.scope === "category") await measureDemand(pid).catch((e) => console.warn("[demand]", (e as Error).message.replace(/[\r\n]/g, "")));
   });
 }
 

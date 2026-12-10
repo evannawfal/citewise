@@ -11,7 +11,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "migrate": "tsx scripts/migrate.ts"
+    "migrate": "tsx scripts/migrate.ts",
+    "check-env": "tsx --tsconfig tsconfig.json scripts/check-env.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.13.0",

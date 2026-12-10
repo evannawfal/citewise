@@ -8,6 +8,9 @@ export async function GET() {
     await getDb();
     return NextResponse.json({ ok: true });
   } catch (e) {
-    return NextResponse.json({ ok: false, error: (e as Error).message }, { status: 503 });
+    // The reason goes to the server log only: database errors can name the
+    // host, user or database, and this route is public.
+    console.error("[health] database check failed:", (e as Error).message);
+    return NextResponse.json({ ok: false }, { status: 503 });
   }
 }

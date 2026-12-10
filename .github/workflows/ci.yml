@@ -37,13 +37,13 @@ jobs:
       - name: Test
         run: npm test
 
-      # Fails when src/db/schema.ts was changed without running
+      # Fails when src/db/schema/ was changed without running
       # `npm run db:generate` and committing the new migration.
       - name: Migrations match the schema
         run: |
           npx drizzle-kit generate
           if [ -n "$(git status --porcelain drizzle)" ]; then
-            echo "::error::src/db/schema.ts has changes with no migration. Run 'npm run db:generate' and commit the files in drizzle/."
+            echo "::error::src/db/schema/ has changes with no migration. Run 'npm run db:generate' and commit the files in drizzle/."
             git status --porcelain drizzle
             exit 1
           fi

@@ -5,8 +5,11 @@ secrets live, and the steps to add a staging environment.
 
 ## How it works today
 
-- **Hosting:** one Vercel project (Hobby plan). Production is deployed by hand
-  with `vercel deploy --prod`.
+- **Hosting:** one Vercel project (Hobby plan), connected to this GitHub repo
+  through Vercel's Git integration. Every push to `main` deploys production;
+  the "Vercel" status on each commit is that deploy. Pushes to other branches
+  and pull requests get Preview deploys. The integration is configured in the
+  Vercel project (Settings → Git), not in this repo.
 - **Database:** Neon Postgres, added through the Vercel Marketplace.
 - **Build:** Vercel runs `npm run migrate && npm run build` (see `vercel.json`),
   so database migrations run during every build, against whatever
@@ -33,7 +36,7 @@ repo does not grant it.
 | Environment | Made by | URL |
 |---|---|---|
 | **Production** | a deploy to the production branch, or `vercel deploy --prod` | citewise.evannawfal.com |
-| **Preview** | any other deploy: with the Git integration on, every push to a branch or pull request | a unique `*.vercel.app` URL per deploy |
+| **Preview** | every push to another branch or pull request | a unique `*.vercel.app` URL per deploy |
 | **Development** | `vercel dev` / `vercel env pull` on a laptop | localhost |
 
 A **staging** environment is usually a Preview deploy of a long-lived
@@ -49,10 +52,12 @@ job with its own variables.
 1. `npm ci`
 2. Lint, typecheck and unit tests
 3. **Migrations match the schema:** runs `drizzle-kit generate` and fails if
-   it writes a new file, meaning `src/db/schema.ts` changed without a
+   it writes a new file, meaning `src/db/schema/` changed without a
    committed migration. Fix with `npm run db:generate` and commit `drizzle/`.
 4. **Migrations apply cleanly:** runs every migration against an empty
    Postgres 17 container.
+   Rules for writing migrations that are safe to run against production
+   are in [migrations.md](migrations.md).
 5. `next build`
 
 CI needs no secrets. It does not deploy; Vercel does.
@@ -82,8 +87,8 @@ its migrations run. Never set it while Preview shares production's database.
 
 ### 2. Vercel project
 
-- [ ] Connect the GitHub repo (Settings → Git). Production branch: `main`.
-      Deploys then happen on push and merge; stop using `vercel deploy --prod`.
+- [ ] Optional: under Settings → Git, make production deploys wait for the
+      `CI / check` status, so a commit that fails CI never reaches production.
 - [ ] Create a `staging` branch and assign it a domain, e.g.
       `staging.citewise.evannawfal.com`.
 - [ ] Turn on Deployment Protection for Preview deploys (or set

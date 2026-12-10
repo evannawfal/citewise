@@ -36,7 +36,7 @@ Production runs at https://citewise.evannawfal.com on the Vercel Hobby plan, at 
 - **Access:** a site password (`SITE_PASSWORD`) gates every page. `/api/v1` and `/api/mcp` keep their own API-key auth, and the worker routes need `WORKER_SECRET` or `CRON_SECRET`.
 - **Team mode:** with `TEAM_WORKSPACE=1`, everyone who signs in joins one shared workspace, and `ALLOW_EMAIL_SIGNIN=1` lets them sign in with their email. Email sign-in asks for no proof of the address, so in production it only turns on when `SITE_PASSWORD` is also set.
 
-Deploy with `vercel deploy --prod`. Production variables live in the Vercel project (`vercel env ls production`). CI, environments and the staging checklist are in [docs/deploy.md](docs/deploy.md).
+Every push to `main` deploys production through Vercel's Git integration. Production variables live in the Vercel project (`vercel env ls production`). CI, environments and the staging checklist are in [docs/deploy.md](docs/deploy.md).
 
 ### Scripts
 
@@ -46,7 +46,7 @@ Deploy with `vercel deploy --prod`. Production variables live in the Vercel proj
 | `npm run worker` | Standalone worker (needs `DATABASE_URL`) |
 | `npm test` | Unit tests on stored data, no live API calls |
 | `npm run typecheck` | TypeScript check |
-| `npm run db:generate` | New migration after editing `src/db/schema.ts` |
+| `npm run db:generate` | New migration after editing `src/db/schema/` |
 
 In development, the worker loads once at startup, so restart `npm run dev` after editing files under `src/lib` that background jobs use.
 
@@ -118,7 +118,7 @@ Everything that needs an outside account (Stripe, Google, Slack, Discord, Telegr
 ## Layout
 
 ```
-src/db/schema.ts            tables (workspaces → projects → prompts → runs → answers → derived rows)
+src/db/schema/              tables (workspaces → projects → prompts → runs → answers → derived rows)
 src/lib/providers/          one adapter per engine; demo engine for the sample workspace
 src/lib/analyzer/           matching, list rank, stance, citations, source types, accuracy
 src/lib/metrics.ts          all metric definitions and calculations
@@ -126,7 +126,7 @@ src/lib/scans.ts            frozen runs, collection with retries, finalize
 src/lib/research/           site audit, page fetching (robots-aware), gap rules, ranking
 src/lib/actions/            executing actions, code changes, PRs, verification, agent prompts
 src/lib/content/article.ts  article pipeline
-src/lib/api/ops.ts          REST operations and MCP tools (one definition)
+src/lib/api/ops.ts, more/    REST operations and MCP tools (one definition)
 src/lib/jobs/               Postgres job queue (SKIP LOCKED) and worker/scheduler
 src/app/p/[projectId]/      the app screens
 ```

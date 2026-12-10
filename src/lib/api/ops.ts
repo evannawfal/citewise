@@ -22,7 +22,7 @@ import { OutreachError } from "@/lib/outreach/campaigns";
 import { ChatError } from "@/lib/chat/agent";
 
 import { ApiError, project, ownAction, page, Range, Paging, Flag, type Op } from "./common";
-import { MORE_OPS } from "./ops-more";
+import { MORE_OPS } from "./more";
 export { ApiError, type ApiAuth, type Ctx, type Op } from "./common";
 
 export function toApiError(e: unknown): ApiError {

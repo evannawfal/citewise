@@ -15,27 +15,27 @@
     "check-env": "tsx --tsconfig tsconfig.json scripts/check-env.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.13.0",
-    "@electric-sql/pglite": "^0.6.0",
-    "@vercel/functions": "^3.11.3",
+    "@anthropic-ai/sdk": "^1.18.0",
+    "@electric-sql/pglite": "^0.6.2",
+    "@vercel/functions": "^3.12.2",
     "cheerio": "^1.2.0",
     "diff": "^9.0.0",
     "drizzle-orm": "^0.45.4",
-    "lucide-react": "^1.78.0",
+    "lucide-react": "^1.88.0",
     "nanoid": "^6.0.2",
-    "next": "16.4.6",
-    "openai": "^7.63.0",
+    "next": "16.5.1",
+    "openai": "^7.71.0",
     "pg": "^8.23.1",
-    "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "recharts": "^3.11.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "recharts": "^3.11.3",
     "stripe": "^23.2.0",
-    "tldts": "^7.5.5",
+    "tldts": "^7.6.6",
     "undici": "^7.30.2",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/turbopack": "4.3.5",
     "@types/diff": "^7.0.2",
     "@types/node": "^22.20.5",
     "@types/pg": "^8.23.1",
@@ -43,11 +43,11 @@
     "@types/react-dom": "^19",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
-    "tailwindcss": "4.3.3",
+    "eslint-config-next": "16.5.1",
+    "tailwindcss": "4.3.5",
     "tsx": "^4.23.15",
     "typescript": "^5",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22"

@@ -36,7 +36,7 @@ Production runs at https://citewise.evannawfal.com on the Vercel Hobby plan, at 
 - **Access:** a site password (`SITE_PASSWORD`) gates every page. `/api/v1` and `/api/mcp` keep their own API-key auth, and the worker routes need `WORKER_SECRET` or `CRON_SECRET`.
 - **Team mode:** with `TEAM_WORKSPACE=1`, everyone who signs in joins one shared workspace, and `ALLOW_EMAIL_SIGNIN=1` lets them sign in with their email. Email sign-in asks for no proof of the address, so in production it only turns on when `SITE_PASSWORD` is also set.
 
-Deploy with `vercel deploy --prod`. Production variables live in the Vercel project (`vercel env ls production`).
+Deploy with `vercel deploy --prod`. Production variables live in the Vercel project (`vercel env ls production`). CI, environments and the staging checklist are in [docs/deploy.md](docs/deploy.md).
 
 ### Scripts
 

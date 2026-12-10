@@ -13,6 +13,16 @@ async function main() {
     console.log("[migrate] DATABASE_URL not set; skipping (the embedded database migrates on first use)");
     return;
   }
+  // A Preview build (any branch or pull request that isn't production) may
+  // have been given the production database. Migrating there would apply an
+  // unmerged pull request's migrations, and re-encrypt stored tokens with
+  // the preview's key, on production. So Preview builds skip unless the
+  // Preview environment opts in, which it should only do once its
+  // DATABASE_URL points at its own database (e.g. a Neon branch).
+  if (process.env.VERCEL_ENV === "preview" && process.env.ALLOW_PREVIEW_MIGRATE !== "1") {
+    console.log("[migrate] Preview build; skipping. Set ALLOW_PREVIEW_MIGRATE=1 for Preview once it has its own database.");
+    return;
+  }
   const pool = new Pool({ connectionString: url, max: 1 });
   try {
     await migrate(drizzle(pool), { migrationsFolder: path.join(process.cwd(), "drizzle") });

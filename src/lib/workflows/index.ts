@@ -8,6 +8,7 @@ import { notify } from "@/lib/notify";
 import { llmJson } from "@/lib/llm";
 import { overview } from "@/lib/metrics";
 import { localParts, hhmm } from "@/lib/time";
+import { measureSummary } from "./summary";
 
 // Workflows are a chain of steps from a fixed palette. A run moves one step
 // at a time through the job queue and saves the result of every step, so a
@@ -52,7 +53,8 @@ export const STEPS: Record<string, StepDef> = {
     description: "Record visibility, citation share and position, and compare with the first run of this workflow (the baseline) and the previous run.",
     config: z.object({ rangeDays: z.number().optional() }),
     run: async (c, cfg) => {
-      const ov = await overview(c.projectId, { rangeDays: num(cfg.rangeDays, 7) });
+      const rangeDays = num(cfg.rangeDays, 7);
+      const ov = await overview(c.projectId, { rangeDays });
       const now = { visibility: ov.brand.visibility.pct, visibilityNum: ov.brand.visibility.num, visibilityDen: ov.brand.visibility.den, citationShare: ov.brand.citationShare.pct, averagePosition: ov.brand.averagePosition, leader: ov.leaderboard[0]?.name ?? null, at: new Date().toISOString() };
       const db = await getDb();
       const [wf] = await db.select().from(s.workflows).where(eq(s.workflows.id, c.run.workflowId));
@@ -61,8 +63,10 @@ export const STEPS: Record<string, StepDef> = {
       const previous = prior.length ? metricsOf(prior[0]) : undefined;
       const baseline = prior.length ? metricsOf(prior[prior.length - 1]) : undefined;
       const d = (a?: number | null, b?: number | null) => (a == null || b == null ? null : Math.round((a - b) * 10) / 10);
-      const out = { ...now, deltaVsPrevious: d(now.visibility, previous?.visibility), deltaVsBaseline: d(now.visibility, baseline?.visibility), baselineAt: baseline?.at ?? now.at };
-      return { done: true, summary: `Visibility ${now.visibility?.toFixed(1) ?? "n/a"}% (${now.visibilityNum}/${now.visibilityDen})${out.deltaVsBaseline != null ? `, ${out.deltaVsBaseline >= 0 ? "+" : ""}${out.deltaVsBaseline} pts since baseline` : ", baseline set"}`, output: out };
+      const lead = ov.leaderboard[0];
+      const out = { ...now, deltaVsPrevious: d(now.visibility, previous?.visibility), deltaVsBaseline: d(now.visibility, baseline?.visibility), baselineAt: baseline?.at ?? now.at, deltaVsPreviousPeriod: ov.brand.visibilityDelta, rank: ov.brand.rank, companiesNamed: ov.brand.companiesNamed, inScope: ov.window.inScope };
+      const summary = measureSummary({ rangeDays, inScope: ov.window.inScope, hasPrior: ov.window.hasPrior, visibility: ov.brand.visibility, visibilityDelta: ov.brand.visibilityDelta, deltaVsBaseline: out.deltaVsBaseline, rank: ov.brand.rank, companiesNamed: ov.brand.companiesNamed, leader: lead ? { name: lead.name, pct: lead.visibility.pct, isBrand: lead.isBrand } : null });
+      return { done: true, summary, output: out };
     },
   },
   research: {

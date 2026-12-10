@@ -73,13 +73,19 @@ export async function fail(job: Job, err: unknown, permanent = false): Promise<"
   return "failed";
 }
 
-// Jobs left running by a crashed process go back on the queue.
+// Jobs left running by a crashed process go back on the queue, unless they
+// have used every attempt: a job that always outlives the function would
+// otherwise run, stall and requeue for ever.
 export async function recoverStale() {
   const db = await getDb();
-  await db
+  const stale = and(eq(s.jobs.status, "running"), lt(s.jobs.lockedAt, new Date(Date.now() - 10 * 60_000)));
+  const failed = await db
     .update(s.jobs)
-    .set({ status: "queued", lockedAt: null })
-    .where(and(eq(s.jobs.status, "running"), lt(s.jobs.lockedAt, new Date(Date.now() - 10 * 60_000))));
+    .set({ status: "failed", lockedAt: null, error: "Stopped without finishing on its last attempt (the worker was interrupted or the job ran too long)." })
+    .where(and(stale, sql`${s.jobs.attempts} >= ${s.jobs.maxAttempts}`))
+    .returning({ id: s.jobs.id, queue: s.jobs.queue });
+  for (const j of failed) console.error(`[worker] ${j.queue} job ${j.id} failed: stopped without finishing on its last attempt`);
+  await db.update(s.jobs).set({ status: "queued", lockedAt: null }).where(stale);
 }
 
 export async function resetAllRunning() {

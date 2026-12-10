@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { id } from "@/lib/ids";
 import { enqueue } from "@/lib/jobs/queue";
@@ -46,20 +46,65 @@ export const needsApproval = (toolName: string) => GATED[toolName] ?? null;
 
 export class ApprovalError extends Error {}
 
-function describe(tool: ChatTool, input: Record<string, unknown>) {
+// What a person needs to decide: ids become names where the id's table is
+// known, lists become counts, and nothing is cut without saying how much.
+// Lookups join the project so an id from another workspace resolves to nothing.
+const NOUNS: Record<string, [string, string]> = { campaignId: ["Campaign", "campaigns"], contentId: ["Page", "pages"], destinationId: ["Destination", "destinations"], promptId: ["Prompt", "prompts"], actionId: ["Plan item", "plan items"], opportunityId: ["Plan item", "plan items"], workflowId: ["Workflow", "workflows"], runId: ["Workflow run", "workflow runs"], changeId: ["Site change", "site changes"], messageIds: ["Email", "emails"], contactIds: ["Contact", "contacts"] };
+
+async function nameFor(workspaceId: string, key: string, value: string): Promise<string | null> {
+  const db = await getDb();
+  const inWorkspace = eq(s.projects.workspaceId, workspaceId);
+  let rows: { v: string | null }[] = [];
+  if (key === "campaignId") rows = await db.select({ v: s.campaigns.name }).from(s.campaigns).innerJoin(s.projects, eq(s.projects.id, s.campaigns.projectId)).where(and(eq(s.campaigns.id, value), inWorkspace));
+  else if (key === "contentId") rows = await db.select({ v: s.content.title }).from(s.content).innerJoin(s.projects, eq(s.projects.id, s.content.projectId)).where(and(eq(s.content.id, value), inWorkspace));
+  else if (key === "destinationId") rows = await db.select({ v: sql<string>`coalesce(${s.destinations.displayName}, ${s.destinations.platform})` }).from(s.destinations).innerJoin(s.projects, eq(s.projects.id, s.destinations.projectId)).where(and(eq(s.destinations.id, value), inWorkspace));
+  else if (key === "promptId") rows = await db.select({ v: s.promptVersions.text }).from(s.prompts).innerJoin(s.projects, eq(s.projects.id, s.prompts.projectId)).innerJoin(s.promptVersions, eq(s.promptVersions.id, s.prompts.currentVersionId)).where(and(eq(s.prompts.id, value), inWorkspace));
+  else if (key === "actionId" || key === "opportunityId") rows = await db.select({ v: s.actions.title }).from(s.actions).innerJoin(s.projects, eq(s.projects.id, s.actions.projectId)).where(and(eq(s.actions.id, value), inWorkspace));
+  else if (key === "workflowId") rows = await db.select({ v: s.workflows.name }).from(s.workflows).innerJoin(s.projects, eq(s.projects.id, s.workflows.projectId)).where(and(eq(s.workflows.id, value), inWorkspace));
+  else if (key === "runId") rows = await db.select({ v: s.workflows.name }).from(s.workflowRuns).innerJoin(s.workflows, eq(s.workflows.id, s.workflowRuns.workflowId)).innerJoin(s.projects, eq(s.projects.id, s.workflows.projectId)).where(and(eq(s.workflowRuns.id, value), inWorkspace));
+  else if (key === "changeId") rows = await db.select({ v: sql<string>`coalesce(${s.siteChanges.summary}, ${s.siteChanges.filePath})` }).from(s.siteChanges).innerJoin(s.projects, eq(s.projects.id, s.siteChanges.projectId)).where(and(eq(s.siteChanges.id, value), inWorkspace));
+  return rows[0]?.v ?? null;
+}
+
+const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}... (${text.length - max} more characters)` : text);
+const ARGS_BUDGET = 400;
+
+async function describeArg(workspaceId: string, key: string, value: unknown): Promise<string> {
+  const noun = NOUNS[key];
+  if (Array.isArray(value)) {
+    const n = value.length;
+    const label = noun ? noun[1] : key;
+    const shown = value.every((x) => typeof x === "string" || typeof x === "number") && !noun ? value.map(String).join(", ") : "";
+    return `${label}: ${n} ${n === 1 ? "item" : "items"}${shown && shown.length <= 80 ? ` (${shown})` : ""}`;
+  }
+  if (noun && typeof value === "string") {
+    const name = await nameFor(workspaceId, key, value);
+    return name ? `${noun[0]}: "${clip(name, 120)}"` : `${noun[0]}: ${value} (not found in this workspace)`;
+  }
+  return `${key}: ${clip(typeof value === "string" ? value : JSON.stringify(value), 200)}`;
+}
+
+export async function describeApproval(workspaceId: string, tool: Pick<ChatTool, "name" | "description" | "costNote">, input: Record<string, unknown>) {
   const kind = GATED[tool.name];
   const first = tool.description.split(/(?<=\.)\s/)[0].replace(/\s*\(read only\)$/, "");
-  const args = Object.entries(input)
-    .filter(([, v]) => v !== undefined && v !== null && v !== "")
-    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
-    .join(", ");
-  return `${LABEL[kind]}. ${first}${tool.costNote ? ` Cost: ${tool.costNote}.` : ""}${args ? ` (${args.slice(0, 400)})` : ""}`;
+  const parts: string[] = [];
+  for (const [k, v] of Object.entries(input)) if (v !== undefined && v !== null && v !== "") parts.push(await describeArg(workspaceId, k, v));
+  let used = 0;
+  const shown: string[] = [];
+  for (const p of parts) {
+    if (shown.length && used + p.length > ARGS_BUDGET) break;
+    shown.push(p);
+    used += p.length + 2;
+  }
+  const more = parts.length - shown.length;
+  const details = shown.length ? ` ${shown.join(", ")}${more ? `, and ${more} more ${more === 1 ? "setting" : "settings"} not shown here` : ""}.` : "";
+  return `${LABEL[kind]}. ${first}${tool.costNote ? ` Cost: ${tool.costNote}.` : ""}${details}`;
 }
 
 export async function requestApproval(ctx: ToolCtx, tool: ChatTool, input: Record<string, unknown>) {
   const db = await getDb();
   const aid = id("apr");
-  const summary = describe(tool, input);
+  const summary = await describeApproval(ctx.workspaceId, tool, input);
   await db.insert(s.chatApprovals).values({ id: aid, threadId: ctx.threadId, workspaceId: ctx.workspaceId, toolName: tool.name, input, summary });
   return { approvalId: aid, summary };
 }

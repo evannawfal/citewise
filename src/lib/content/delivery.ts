@@ -99,6 +99,9 @@ export async function publish(projectId: string, contentId: string, destinationI
   if (d.platform === "markdown") throw new DeliveryError("Markdown is a download; there is nothing to publish to.");
   const [active] = await db.select().from(s.deliveries).where(and(eq(s.deliveries.contentId, contentId), eq(s.deliveries.destinationId, destinationId), inArray(s.deliveries.state, ["scheduled", "in_review"])));
   if (active) throw new DeliveryError(active.state === "in_review" ? "A pull request is already open for this page." : "This page is already scheduled for this destination.");
+  const [rev] = await db.select({ body: s.contentRevisions.bodyMarkdown }).from(s.contentRevisions).where(eq(s.contentRevisions.id, c.currentRevisionId));
+  const unchecked = rev?.body.match(/\[VERIFY:[^\]]*\]/g)?.length ?? 0;
+  if (unchecked) throw new DeliveryError(`${unchecked} claim${unchecked === 1 ? "" : "s"} in this draft ${unchecked === 1 ? "is" : "are"} still marked [VERIFY]. Check each one and remove the marker before publishing.`);
   const at = "now" in when ? new Date() : when.at;
   const did = id("dlv");
   await db.insert(s.deliveries).values({ id: did, contentId, destinationId, automatic, state: "scheduled", deliverAt: at });
@@ -204,6 +207,43 @@ export async function pollDeliveries() {
       if (st === "closed") await db.update(s.deliveries).set({ state: "failed", failureMessage: "The pull request was closed without merging." }).where(eq(s.deliveries.id, dl.id));
     } catch (e) {
       console.warn("[delivery] poll:", (e as Error).message);
+    }
+  }
+}
+
+const MERGE_DEPLOY_WAIT = 10 * 60_000;
+
+// Follow open pull requests for page edits and technical fixes: a merge
+// completes the action so it starts being measured; a pull request closed
+// without merging is recorded and the action is left for a person to decide.
+export async function pollSiteChanges() {
+  const db = await getDb();
+  const ex = await import("@/lib/actions/execute");
+  const open = await db
+    .select({ ch: s.siteChanges, d: s.destinations })
+    .from(s.siteChanges)
+    .innerJoin(s.destinations, and(eq(s.destinations.projectId, s.siteChanges.projectId), eq(s.destinations.platform, "github")))
+    .where(eq(s.siteChanges.status, "in_review"));
+  for (const { ch, d } of open) {
+    const token = d.token || process.env.GITHUB_TOKEN;
+    // The pull request lives where it was opened, even if the project has
+    // since been pointed at another repository
+    const [owner, repo] = ch.repository?.includes("/") ? ch.repository.split("/") : [d.owner, d.repo];
+    if (!token || !owner || !repo || !ch.prNumber) continue;
+    try {
+      const st = await github.pullRequestState({ owner, repo, baseBranch: ch.baseBranch ?? d.baseBranch ?? "main", token }, ch.prNumber);
+      if (st === "open") continue;
+      const inReview = and(eq(s.siteChanges.id, ch.id), eq(s.siteChanges.status, "in_review"));
+      if (st === "merged") {
+        // Completing first and flagging the change second means a failure in between is retried on the next poll
+        if (ch.actionId) await ex.completeAction(ch.actionId, "github", null, MERGE_DEPLOY_WAIT).catch((e) => { if (!(e instanceof ex.ActionError)) throw e; });
+        await db.update(s.siteChanges).set({ status: "merged", updatedAt: new Date() }).where(inReview);
+      } else {
+        const closed = await db.update(s.siteChanges).set({ status: "closed", failureMessage: "The pull request was closed without merging.", updatedAt: new Date() }).where(inReview).returning({ id: s.siteChanges.id });
+        if (closed.length && ch.actionId) await ex.logEvent(ch.actionId, "pr_closed", "github", "The pull request was closed without merging");
+      }
+    } catch (e) {
+      console.warn("[delivery] site change poll:", (e as Error).message);
     }
   }
 }

@@ -25,6 +25,15 @@ export default async function Onboarding() {
         )}
       </header>
       <div className="max-w-[960px] mx-auto px-6 py-10">
+        {!projects.some((p) => p.isDemo) && (
+          <form action={createDemo} className="mb-8 pb-6 border-b border-line flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-[14px] font-medium">Want to see it working first?</p>
+              <p className="text-[13px] text-ink-2">Open a sample workspace for a fictional invoicing company, with five weeks of generated answers. No setup, nothing spent.</p>
+            </div>
+            <SubmitButton pendingText="Building the sample">Open the sample workspace</SubmitButton>
+          </form>
+        )}
         <Flow engines={engines} modelAvailable={llmAvailable()} />
         <section className="mt-10 pt-6 border-t border-line grid md:grid-cols-2 gap-6">
           <div>
@@ -43,15 +52,6 @@ export default async function Onboarding() {
             )}
           </div>
         </section>
-        {!projects.some((p) => p.isDemo) && (
-          <form action={createDemo} className="mt-10 pt-6 border-t border-line flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <p className="text-[14px] font-medium">Look around first</p>
-              <p className="text-[13px] text-ink-2">A sample workspace for a fictional invoicing company, with five weeks of generated answers. It spends nothing.</p>
-            </div>
-            <SubmitButton pendingText="Building the sample">Open the sample workspace</SubmitButton>
-          </form>
-        )}
       </div>
     </main>
   );

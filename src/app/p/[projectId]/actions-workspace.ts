@@ -62,7 +62,9 @@ export async function billingCheckout(pid: string, fd: FormData) {
   const { session } = await requireProject(pid);
   if (session.role !== "owner") done(pid, "/billing", "Only the workspace owner can change the plan.", "error");
   const b = await import("@/lib/billing");
-  const plan = { promptCap: Math.min(1000, Math.max(50, Math.round(Number(str(fd, "promptCap")) / 50) * 50)), cadence: str(fd, "cadence") as "weekly", platforms: ["chatgpt", "gemini", "google_ai_overview", "google_ai_mode", "perplexity", "copilot"] as never, monthlyCredits: Number(str(fd, "credits")), claudeAddon: fd.get("claude") === "on" };
+  const input = (await import("@/lib/plan-input")).parsePlanInput({ promptCap: str(fd, "promptCap"), cadence: str(fd, "cadence"), credits: str(fd, "credits"), claude: fd.get("claude") === "on" });
+  if (!input.ok) done(pid, "/billing", input.error, "error");
+  const plan = { ...input.value, platforms: ["chatgpt", "gemini", "google_ai_overview", "google_ai_mode", "perplexity", "copilot"] as never };
   let url: string;
   try {
     url = await b.startCheckout(session.workspaceId, session.email, plan, projectPath(pid, "/billing"));

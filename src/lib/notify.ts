@@ -21,7 +21,7 @@ export const CATEGORIES: { id: NotificationCategory; label: string; hint: string
   { id: "action_required", label: "Needs you", hint: "A plan is ready, a draft or pull request waits for review, a workflow waits for approval" },
   { id: "error", label: "Errors", hint: "A scan, research run, delivery or payment failed" },
   { id: "completion", label: "Finished work", hint: "A scan, draft, campaign or workflow run finished" },
-  { id: "insight", label: "Insights", hint: "Visibility moved, a new competitor appeared, a thread mentions you" },
+  { id: "insight", label: "Insights", hint: "The weekly summary and workflow digests" },
   { id: "status_update", label: "Status updates", hint: "Progress on long jobs" },
 ];
 

@@ -5,6 +5,7 @@ import { SOURCE_LABEL } from "@/lib/analyzer/urls";
 import { platformInfo } from "@/lib/platforms";
 import { Bar, Empty, PageHeader, Panel, Rate, Tag, fmtPct } from "@/components/ui";
 import { FilterBar } from "@/components/filters";
+import { RunFirstScan } from "@/components/run-first-scan";
 
 export const metadata = { title: "Sources" };
 
@@ -84,7 +85,7 @@ export default async function Sources({ params, searchParams }: { params: Promis
               </table>
             </div>
           ) : (
-            <Empty title="No citations in this period" body="Citations appear once answers with web search come in." />
+            <Empty title="No citations in this period" body="Citations appear once answers with web search come in." action={<RunFirstScan projectId={projectId} project={project} />} />
           )}
         </Panel>
 

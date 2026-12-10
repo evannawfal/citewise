@@ -33,6 +33,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
   const activeLabels = [
     promptText && `Prompt: "${promptText}"`,
     sp.company && `Names ${ctx.nameOf(sp.company)}`,
+    sp.you === "absent" && `${ctx.brand.name} is not named`,
     sp.stance && `Stance: ${sp.stance}`,
     sp.cited && (sp.cited === "owned" ? `Cites ${ctx.ownedDomain}` : `Cites ${sp.cited}`),
     sp.topic && `Topic: ${sp.topic}`,
@@ -49,6 +50,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
           { key: "range", label: "Period", allLabel: "All time", options: [{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "90", label: "90 days" }] },
           { key: "platform", label: "Engine", allLabel: "All engines", options: project.platforms.map((p) => ({ value: p, label: platformInfo(p).short })) },
           { key: "company", label: "Names", allLabel: "Any company", options: companies.map((c) => ({ value: c.key, label: c.name })) },
+          { key: "you", label: "You", allLabel: "Named or not", options: [{ value: "absent", label: "You are not named" }] },
           { key: "status", label: "Outcome", allLabel: "Any outcome", options: [{ value: "failed", label: "Failed calls" }] },
         ]}
       />
@@ -62,7 +64,7 @@ export default async function Answers({ params, searchParams }: { params: Promis
       )}
       <Panel
         title={`${res.total.toLocaleString()} answers`}
-        meta={sp.company || sp.cited ? "Scored prompts only, matching the metric you came from" : undefined}
+        meta={sp.company || sp.cited || sp.you ? "Scored prompts only, matching the metric you came from" : undefined}
         actions={
           <form action={base} className="flex gap-2">
             {Object.entries(sp)
@@ -113,7 +115,26 @@ export default async function Answers({ params, searchParams }: { params: Promis
                         <span className="text-[12px] text-ink-3">Not named</span>
                       )}
                     </td>
-                    <td className="text-[13px] text-ink-2 max-w-[260px] truncate">{r.status === "failed" ? <span className="text-[12px] text-ink-3 truncate">{r.error}</span> : r.competitors.join(", ") || "None"}</td>
+                    <td className="text-[13px] text-ink-2 max-w-[260px]">
+                      {r.status === "failed" ? (
+                        <span className="text-[12px] text-ink-3 truncate block">{r.error}</span>
+                      ) : r.rivals.length ? (
+                        <>
+                          <span className="block truncate" title={r.rivals.map((c) => c.name).join(", ")}>
+                            {r.rivals.slice(0, 3).map((c, i) => (
+                              <span key={c.name} className={c.tracked ? undefined : "text-ink-3"}>
+                                {i > 0 && ", "}
+                                {c.name}
+                              </span>
+                            ))}
+                            {r.rivals.length > 3 && <span className="text-ink-3"> +{r.rivals.length - 3}</span>}
+                          </span>
+                          {r.firstRival && <span className="block text-[12px] text-ink-3 truncate">{r.firstRival} is named first</span>}
+                        </>
+                      ) : (
+                        "None"
+                      )}
+                    </td>
                     <td className="num tnum">
                       {r.status === "succeeded_no_citations" ? (
                         <span className="text-[12px] text-ink-3">No citation data</span>

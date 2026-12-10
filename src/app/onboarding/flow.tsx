@@ -54,9 +54,10 @@ export function Flow({ engines, modelAvailable }: { engines: Engine[]; modelAvai
         {state?.error && <p className="text-[13px] text-neg">{state.error}</p>}
         {!modelAvailable && <p className="text-[13px] text-warn">No analysis model is configured, so prompts will not be suggested. You can still add them by hand.</p>}
         <div>
-          <SubmitButton variant="primary" pendingText="Reading your site">
+          <SubmitButton variant="primary" pendingText="Reading your site and writing questions">
             Suggest a setup
           </SubmitButton>
+          <p className="text-[12px] text-ink-3 mt-2">Takes about a minute: we read your homepage, then write the questions.</p>
         </div>
       </form>
       <aside className="text-[13px]">
@@ -255,15 +256,16 @@ function Review({ state, engines }: { state: NonNullable<SuggestState>; engines:
 
       <footer className="sticky bottom-0 -mx-6 px-6 py-4 bg-page/95 backdrop-blur border-t border-line flex flex-wrap items-center justify-between gap-4">
         <p className="text-[13px] text-ink-2">
-          First scan: {chosen.length} questions on {connected.length ? connected.map((e) => e.label).join(", ") : "no connected engines"}
-          {connected.length ? `, ${chosen.length * connected.length} answers` : ""}.
+          {connected.length
+            ? `First scan: ${chosen.length} questions on ${connected.map((e) => e.label).join(", ")}, ${chosen.length * connected.length} answers.`
+            : "No answer engine is connected, so there is nothing to scan yet. Save now. Once an engine is set up on the server (Integrations shows which), run the first scan."}
         </p>
         <div className="flex items-center gap-2">
           {error && <span className="text-[13px] text-neg">{error}</span>}
           <button type="button" disabled={pending} onClick={() => submit(false)} className="h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium hover:bg-raised disabled:opacity-60">
             Save without scanning
           </button>
-          <button type="button" disabled={pending || !chosen.length || !name.trim()} onClick={() => submit(true)} className="h-8 px-3 rounded-[6px] bg-accent text-white text-[13px] font-medium hover:bg-accent-ink disabled:opacity-60">
+          <button type="button" disabled={pending || !chosen.length || !name.trim() || !connected.length} title={connected.length ? undefined : "Connect an answer engine first"} onClick={() => submit(true)} className="h-8 px-3 rounded-[6px] bg-accent text-white text-[13px] font-medium hover:bg-accent-ink disabled:opacity-60">
             {pending ? "Creating" : "Start tracking"}
           </button>
         </div>

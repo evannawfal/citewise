@@ -11,6 +11,7 @@ import { notify } from "@/lib/notify";
 import { inWindow, nextInWindow } from "@/lib/time";
 import * as gmail from "./gmail";
 import { verifierConfigured, verifyEmail } from "./leads";
+import { isOptOutReply } from "./optout";
 
 export class OutreachError extends Error {}
 
@@ -289,6 +290,16 @@ export async function sendOne(messageId: string) {
     }
   }
   const [prev] = m.step > 1 ? await db.select().from(s.outreachMessages).where(and(eq(s.outreachMessages.campaignId, m.campaignId), eq(s.outreachMessages.contactId, m.contactId), eq(s.outreachMessages.step, 1))) : [];
+  // Claim the row before Gmail is called, so two runners or a retry cannot send
+  // it twice. The column has no "sending" value, so a claimed row reads as
+  // failed with a note: if this process dies before the next update, the row
+  // stays visible and nothing resends it until a person has checked Gmail.
+  const claimed = await db
+    .update(s.outreachMessages)
+    .set({ status: "failed", error: "Sending was interrupted before it finished. Check the Sent folder in Gmail before trying again." })
+    .where(and(eq(s.outreachMessages.id, m.id), eq(s.outreachMessages.status, "scheduled")))
+    .returning({ id: s.outreachMessages.id });
+  if (!claimed.length) return;
   try {
     const inReplyTo = prev?.gmailMessageId ? await gmail.messageIdHeader(box.connectionId, prev.gmailMessageId) : null;
     const body = box.signature ? `${m.body}\n\n${box.signature}` : m.body;
@@ -320,18 +331,24 @@ export async function syncInbox(inboxId: string) {
     const g = await gmail.thread(box.connectionId, t.gmailThreadId).catch(() => null);
     if (!g?.messages) continue;
     let replied = false;
+    let optedOut = false;
     let last = t.lastMessageAt;
+    // Only the contact's own address can opt them out, not a colleague answering
+    const [contact] = t.contactId ? await db.select({ email: s.contacts.email, unsubscribedAt: s.contacts.unsubscribedAt }).from(s.contacts).where(and(eq(s.contacts.id, t.contactId), eq(s.contacts.workspaceId, box.workspaceId))) : [];
+    const contactEmail = contact && !contact.unsubscribedAt ? (contact.email ?? "").toLowerCase() : "";
     for (const gm of g.messages) {
       const from = gmail.header(gm, "From");
       const out = from.toLowerCase().includes(box.email.toLowerCase()) || box.aliases.some((a) => from.toLowerCase().includes(a.toLowerCase()));
       const at = new Date(Number(gm.internalDate));
       if (!out) replied = true;
+      if (!out && contactEmail && !optedOut && from.toLowerCase().includes(contactEmail) && isOptOutReply(gmail.stripQuoted(gmail.plainText(gm.payload)))) optedOut = true;
       if (at > last) last = at;
       await db
         .insert(s.inboxMessages)
         .values({ id: id("imsg"), threadId: t.id, gmailMessageId: gm.id, direction: out ? "out" : "in", fromAddr: from, toAddr: gmail.header(gm, "To"), sentAt: at, snippet: gm.snippet ?? null, bodyText: gmail.stripQuoted(gmail.plainText(gm.payload)).slice(0, 20_000) })
         .onConflictDoNothing();
     }
+    if (optedOut && t.contactId) await optOutContact(box.workspaceId, t.contactId);
     if (replied && !t.hasReply) {
       await db.update(s.inboxThreads).set({ hasReply: true, unread: true, lastMessageAt: last }).where(eq(s.inboxThreads.id, t.id));
       await db.update(s.outreachMessages).set({ status: "replied" }).where(and(eq(s.outreachMessages.gmailThreadId, t.gmailThreadId), eq(s.outreachMessages.status, "sent")));
@@ -340,6 +357,18 @@ export async function syncInbox(inboxId: string) {
     } else if (last > t.lastMessageAt) await db.update(s.inboxThreads).set({ lastMessageAt: last }).where(eq(s.inboxThreads.id, t.id));
   }
   await db.update(s.inboxes).set({ lastSyncAt: new Date() }).where(eq(s.inboxes.id, inboxId));
+}
+
+// Record the opt-out and stop everything still waiting to go to this person,
+// in every campaign of the workspace. Safe to run again on the same reply.
+async function optOutContact(workspaceId: string, contactId: string) {
+  const db = await getDb();
+  await db.update(s.contacts).set({ unsubscribedAt: new Date() }).where(and(eq(s.contacts.id, contactId), eq(s.contacts.workspaceId, workspaceId), sql`${s.contacts.unsubscribedAt} is null`));
+  const campaignIds = db.select({ id: s.campaigns.id }).from(s.campaigns).innerJoin(s.projects, eq(s.projects.id, s.campaigns.projectId)).where(eq(s.projects.workspaceId, workspaceId));
+  await db
+    .update(s.outreachMessages)
+    .set({ status: "skipped", skipReason: "They asked to opt out", scheduledAt: null })
+    .where(and(eq(s.outreachMessages.contactId, contactId), inArray(s.outreachMessages.campaignId, campaignIds), inArray(s.outreachMessages.status, ["drafting", "draft", "approved", "scheduled"])));
 }
 
 export async function queueFollowUps() {

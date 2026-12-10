@@ -61,11 +61,14 @@ export async function createProjectFromSetup(input: z.infer<typeof CreateInput>)
   const p = CreateInput.parse(input);
   const pid = await createProject({ workspaceId: sess.workspaceId, ...p, prompts: p.prompts.map((x) => ({ ...x, source: "suggested" as const })) });
   if (p.scanNow) {
+    let started: Awaited<ReturnType<typeof createRun>>;
     try {
-      await createRun(pid, "onboarding");
+      started = await createRun(pid, "onboarding");
     } catch (e) {
       redirect(`/p/${pid}/runs?notice=${encodeURIComponent((e as Error).message)}`);
     }
+    const msg = `Scan started: collecting ${started.expectedTotal} answers, about ${started.expectedMinutes} ${started.expectedMinutes === 1 ? "minute" : "minutes"}. You can leave this page; it keeps going.`;
+    redirect(`/p/${pid}?ok=${encodeURIComponent(msg)}`);
   }
   redirect(`/p/${pid}`);
 }

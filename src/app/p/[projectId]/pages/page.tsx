@@ -5,6 +5,7 @@ import { sourcesAnalytics } from "@/lib/metrics";
 import { normalizeUrl } from "@/lib/analyzer/urls";
 import { Empty, PageHeader, Panel, Status, Tag, fmtAgo } from "@/components/ui";
 import { FilterBar } from "@/components/filters";
+import { RunFirstScan } from "@/components/run-first-scan";
 
 export const metadata = { title: "Pages" };
 
@@ -83,7 +84,7 @@ export default async function Pages({ params, searchParams }: { params: Promise<
               </table>
             </div>
           ) : (
-            <Empty title="No pages yet" body="Research reads your sitemap and the pages AI cites. Pages appear after the first research run." />
+            <Empty title="No pages yet" body="Research reads your sitemap and the pages AI cites. Pages appear after the first research run, which starts when the first scan finishes." action={<RunFirstScan projectId={projectId} project={project} />} />
           )}
         </Panel>
         <Panel title="Site checks" meta={research?.finishedAt ? `From research ${fmtAgo(research.finishedAt)}` : undefined} pad={false}>

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-// Grouped by the job, not by table. Text only: the list is long and dense,
-// and the labels are short enough to scan without icons.
+// Grouped by the job, not by table. Plan sits right after Overview because it
+// is the page that says what to do next; the rest of Act is where the work
+// gets done. Text only: the list is long and dense, and the labels are short
+// enough to scan without icons.
 const GROUPS = [
   {
     label: null,
@@ -14,6 +16,7 @@ const GROUPS = [
     label: "Measure",
     items: [
       { href: "", label: "Overview" },
+      { href: "/plan", label: "Plan" },
       { href: "/prompts", label: "Prompts" },
       { href: "/competitors", label: "Competitors" },
       { href: "/answers", label: "Answers" },
@@ -26,7 +29,6 @@ const GROUPS = [
   {
     label: "Act",
     items: [
-      { href: "/plan", label: "Plan" },
       { href: "/research", label: "Research" },
       { href: "/content", label: "Content" },
       { href: "/workflows", label: "Workflows" },

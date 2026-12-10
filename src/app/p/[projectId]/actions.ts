@@ -20,6 +20,8 @@ import * as github from "@/lib/github";
 import { llmJson } from "@/lib/llm";
 import { loadProjectContext } from "@/lib/data/context";
 import { CADENCE_DAYS } from "@/lib/plans";
+import { billingConfigured } from "@/lib/billing";
+import { parsePlanInput } from "@/lib/plan-input";
 import { rerank } from "@/lib/research";
 import { REAL_PLATFORMS } from "@/lib/platforms";
 import { done, guard, list, projectPath, str } from "@/lib/action-helpers";
@@ -43,6 +45,11 @@ async function ownChange(pid: string, changeId: string) {
 // --- Scans -----------------------------------------------------------------
 export async function runScan(pid: string) {
   return guard(pid, "/runs", () => createRun(pid, "manual"), (r) => `Scan started: ${r.expectedTotal} answers to collect.`);
+}
+
+// Lands on the Overview, where the first scan's progress is shown.
+export async function runFirstScan(pid: string) {
+  return guard(pid, "", () => createRun(pid, "manual"), (r) => `Scan started: ${r.expectedTotal} answers to collect.`);
 }
 
 // --- Prompts ---------------------------------------------------------------
@@ -279,15 +286,27 @@ export async function discardChangeAction(pid: string, actionId: string, changeI
 }
 
 // --- Content ---------------------------------------------------------------
+// Revises the current revision by the instruction; the worker keeps
+// everything the instruction does not mention.
 export async function contentEditAction(pid: string, contentId: string, fd: FormData) {
   return guard(pid, `/content/${contentId}`, async () => {
-    const db = await getDb();
-    const [c] = await db.select().from(s.content).where(and(eq(s.content.id, contentId), eq(s.content.projectId, pid)));
-    if (!c) throw new Error("Not found");
     const instruction = str(fd, "instruction");
-    await db.update(s.content).set({ state: "writing" }).where(eq(s.content.id, contentId));
-    await enqueue("article", { contentId, mode: "one_shot", instruction: instruction || undefined }, { maxAttempts: 1 });
-  }, "Rewriting in the background.");
+    if (!instruction) throw new Error("Say what to change.");
+    await queueArticle(pid, contentId, instruction);
+  }, "Revising in the background. Everything you did not mention stays as it is.");
+}
+
+// Writes a new draft from the plan item alone; edits on the current revision are not carried over.
+export async function contentRegenerateAction(pid: string, contentId: string) {
+  return guard(pid, `/content/${contentId}`, () => queueArticle(pid, contentId), "Writing a new draft in the background. The current revision stays in the list.");
+}
+
+async function queueArticle(pid: string, contentId: string, instruction?: string) {
+  const db = await getDb();
+  const [c] = await db.select({ id: s.content.id }).from(s.content).where(and(eq(s.content.id, contentId), eq(s.content.projectId, pid)));
+  if (!c) throw new Error("Not found");
+  await db.update(s.content).set({ state: "writing" }).where(eq(s.content.id, contentId));
+  await enqueue("article", { contentId, mode: "one_shot", instruction }, { maxAttempts: 1 });
 }
 
 export async function saveRevisionAction(pid: string, contentId: string, fd: FormData) {
@@ -409,15 +428,21 @@ export async function revokeApiKeyAction(pid: string, keyId: string) {
   }, "Key revoked.");
 }
 
+// With billing live a plan change must go through Checkout; this form only
+// exists for servers without Stripe, where the plan sets limits and nothing
+// is charged.
 export async function planSettingsAction(pid: string, fd: FormData) {
   const { session } = await requireProject(pid);
   return guard(pid, "/settings", async () => {
-    if (session.role === "member") throw new Error("Only workspace owners and admins can change the plan.");
+    if (billingConfigured()) throw new Error("Change the plan on the Billing page.");
+    if (session.role !== "owner") throw new Error("Only the workspace owner can change the plan.");
+    const input = parsePlanInput({ promptCap: str(fd, "promptCap"), cadence: str(fd, "cadence"), credits: str(fd, "credits"), claude: fd.get("claude") === "on" });
+    if (!input.ok) throw new Error(input.error);
     const db = await getDb();
     const [w] = await db.select().from(s.workspaces).where(eq(s.workspaces.id, session.workspaceId));
     await db
       .update(s.workspaces)
-      .set({ plan: { ...w.plan, promptCap: Math.min(1000, Math.max(50, Math.round(Number(str(fd, "promptCap")) / 50) * 50 || 50)), cadence: (str(fd, "cadence") || w.plan.cadence) as Cadence, monthlyCredits: Number(str(fd, "credits")) || w.plan.monthlyCredits, claudeAddon: fd.get("claude") === "on" } })
+      .set({ plan: { ...w.plan, ...input.value } })
       .where(eq(s.workspaces.id, session.workspaceId));
   }, "Plan updated.");
 }

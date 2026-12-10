@@ -137,6 +137,8 @@ export async function periodic() {
     ["social", async () => (await import("@/lib/social")).runDueMonitors()],
     ["inboxes", async () => (await import("@/lib/outreach/campaigns")).syncAllInboxes()],
     ["deliveries", async () => (await import("@/lib/content/delivery")).pollDeliveries()],
+    ["site_changes", async () => (await import("@/lib/content/delivery")).pollSiteChanges()],
+    ["sent_rechecks", async () => (await import("@/lib/actions/execute")).queueSentRechecks()],
     ["autopublish", async () => (await import("@/lib/content/delivery")).runAutoPublish()],
     ["claims", async () => (await import("@/lib/content/opportunities")).expireClaims()],
     ["gsc", async () => (await import("@/lib/gsc")).syncDueSearchConsole()],

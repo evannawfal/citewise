@@ -78,5 +78,5 @@ const RESOLVE: Record<string, string> = { insufficient_credits: "/w/billing#cred
 
 export function apiError(status: number, code: string, error: string, requestId: string, details?: unknown, headers: Record<string, string> = {}) {
   const base = (process.env.APP_URL ?? "").replace(/\/$/, "");
-  return json({ error, code, requestId, docs: `${base}/docs/api#errors`, ...(RESOLVE[code] ? { resolveUrl: base + RESOLVE[code] } : {}), ...(details ? { details } : {}) }, status, headers, requestId);
+  return json({ error, code, requestId, docs: `${base}/api/v1/openapi.json`, ...(RESOLVE[code] ? { resolveUrl: base + RESOLVE[code] } : {}), ...(details ? { details } : {}) }, status, headers, requestId);
 }

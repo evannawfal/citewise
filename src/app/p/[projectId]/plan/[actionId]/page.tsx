@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { buildAgentPrompt } from "@/lib/actions/agent-prompt";
 import { githubDestination } from "@/lib/actions/execute";
+import { measureActions, nextScan } from "@/lib/actions/measure";
 import { llmAvailable } from "@/lib/llm";
 import { platformInfo } from "@/lib/platforms";
 import { CREDIT_COSTS } from "@/lib/plans";
-import { normalizeUrl } from "@/lib/analyzer/urls";
 import { KIND_LABEL, PROBLEM_LABEL, STATUS_LABEL, STATUS_TONE } from "@/lib/labels";
 import { Notice, PageHeader, Panel, Status, Tag, fmtDate, inputClass, fmtPct } from "@/components/ui";
 import { AutoRefresh, CopyButton, SubmitButton } from "@/components/client";
@@ -46,24 +46,8 @@ export default async function ActionDetail({ params, searchParams }: { params: P
   const working = contents.some((c) => c.state === "writing") || changes.some((c) => c.status === "preparing" || c.status === "opening") || (a.status === "in_progress" && (a.kind === "outreach" || a.kind === "community") && !a.draft) || a.status === "done";
 
   // Measured after it ships: answers to the same prompts before and after
-  let measure: null | { before: { n: number; named: number }; after: { n: number; named: number }; doneUrlCites: number } = null;
-  if (a.doneAt && a.promptIds.length) {
-    const window = 30 * 86_400_000;
-    const rows = await db
-      .select({ id: s.answers.id, observedAt: s.answers.observedAt })
-      .from(s.answers)
-      .where(and(inArray(s.answers.promptId, a.promptIds), inArray(s.answers.status, ["succeeded", "succeeded_no_citations"]), gte(s.answers.observedAt, new Date(a.doneAt.getTime() - window)), lt(s.answers.observedAt, new Date(a.doneAt.getTime() + window * 3))));
-    const ms = rows.length ? await db.select({ answerId: s.mentions.answerId }).from(s.mentions).where(and(inArray(s.mentions.answerId, rows.map((r) => r.id)), eq(s.mentions.isBrand, true))) : [];
-    const named = new Set(ms.map((m) => m.answerId));
-    const before = rows.filter((r) => r.observedAt! < a.doneAt!);
-    const after = rows.filter((r) => r.observedAt! >= a.doneAt!);
-    let doneUrlCites = 0;
-    if (a.doneUrl && after.length) {
-      const cs = await db.select({ u: s.citations.normalizedUrl }).from(s.citations).where(inArray(s.citations.answerId, after.map((r) => r.id)));
-      doneUrlCites = cs.filter((c) => c.u === normalizeUrl(a.doneUrl!)).length;
-    }
-    measure = { before: { n: before.length, named: before.filter((r) => named.has(r.id)).length }, after: { n: after.length, named: after.filter((r) => named.has(r.id)).length }, doneUrlCites };
-  }
+  const scan = nextScan(project);
+  const measure = (await measureActions(projectId, [a])).get(a.id) ?? null;
 
   const closed = ["dismissed", "superseded", "verified"].includes(a.status);
   const change = changes[0];
@@ -231,6 +215,12 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                   <p className="mt-1 tnum">{measure.doneUrlCites}</p>
                 </div>
               </div>
+              {measure.after.n === 0 && (
+                <p className="mt-3 text-[13px] text-ink-2">
+                  Waiting for the first answers after this shipped.{" "}
+                  {scan === "manual" ? "Scans run by hand for this project; run one to get a result." : scan === "due" ? "The next scan is due now." : `The next scan is due ${fmtDate(scan, true)}.`}
+                </p>
+              )}
               <p className="mt-3 text-[12px] text-ink-3">Same prompts on the same engines. A change after shipping is an observation, not proof the work caused it; answers vary from call to call.</p>
             </Panel>
           )}

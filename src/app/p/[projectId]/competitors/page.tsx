@@ -6,6 +6,7 @@ import { overview } from "@/lib/metrics";
 import { Empty, PageHeader, Panel, Rate, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
+import { RunFirstScan } from "@/components/run-first-scan";
 import { competitorAction } from "../actions";
 
 export const metadata = { title: "Competitors" };
@@ -13,7 +14,7 @@ export const metadata = { title: "Competitors" };
 export default async function Competitors({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { projectId } = await params;
   const sp = await searchParams;
-  await requireProject(projectId);
+  const { project } = await requireProject(projectId);
   const db = await getDb();
   const [all, ov] = await Promise.all([db.select().from(s.competitors).where(eq(s.competitors.projectId, projectId)).orderBy(desc(s.competitors.seenCount)), overview(projectId, { rangeDays: 30 })]);
   const act = competitorAction.bind(null, projectId);
@@ -99,7 +100,7 @@ export default async function Competitors({ params, searchParams }: { params: Pr
               </tbody>
             </table>
           </div>
-          {!stats.size && <Empty title="No answers yet" body="Comparison appears after the first scan." />}
+          {!stats.size && <Empty title="No answers yet" body="Comparison appears after the first scan." action={<RunFirstScan projectId={projectId} project={project} />} />}
         </Panel>
 
         <div className="grid gap-4">

@@ -37,3 +37,27 @@ export async function markAllRead(pid: string) {
     await db.update(s.notifications).set({ readAt: new Date() }).where(and(eq(s.notifications.workspaceId, session.workspaceId)));
   });
 }
+
+// The weekly summary is the existing weekly digest recipe, switched on for the
+// project, plus email on this person's Insights rule so it lands in an inbox.
+export async function weeklySummary(pid: string, on: boolean) {
+  return guard(pid, "/notifications", async ({ session }) => {
+    const wf = await import("@/lib/workflows");
+    const db = await getDb();
+    const [existing] = await db.select().from(s.workflows).where(and(eq(s.workflows.projectId, pid), eq(s.workflows.recipe, "weekly_digest")));
+    if (!on) {
+      if (existing) await wf.updateWorkflow(existing.id, { status: "paused" });
+      return;
+    }
+    if (existing) await wf.updateWorkflow(existing.id, { status: "active" });
+    else {
+      const r = wf.RECIPES.find((x) => x.id === "weekly_digest");
+      if (!r) throw new Error("The weekly summary is not available.");
+      await wf.createWorkflow(pid, { name: r.name, description: r.description, recipe: r.id, steps: r.steps(), schedule: r.schedule, approvalMode: r.approvalMode, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+    }
+    const { rulesFor, updateRule } = await import("@/lib/notify");
+    const rule = (await rulesFor(session.workspaceId, session.userId)).find((r) => r.category === "insight");
+    const channels = [...new Set([...(rule?.channels ?? []), "email" as Channel])];
+    await updateRule(session.workspaceId, session.userId, "insight", { channels, isActive: true });
+  }, on ? "Weekly summary is on." : "Weekly summary is off.");
+}

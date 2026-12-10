@@ -211,11 +211,29 @@ export default async function ContentDetail({ params, searchParams }: { params: 
             </Panel>
           )}
 
-          {rev && c.state !== "writing" && (
+          {rev && c.state !== "writing" && rev.id !== c.currentRevisionId && (
+            <Panel title="Request an edit">
+              <p className="text-[13px] text-ink-2">
+                You are viewing an earlier revision. Edits apply to the latest one.{" "}
+                <Link href={`/p/${projectId}/content/${c.id}`} className="underline underline-offset-2">
+                  Open the latest revision
+                </Link>
+              </p>
+            </Panel>
+          )}
+
+          {rev && c.state !== "writing" && rev.id === c.currentRevisionId && (
             <Panel title="Request an edit">
               <form action={A.contentEditAction.bind(null, projectId, c.id)} className="grid gap-2">
-                <textarea name="instruction" rows={3} placeholder="Shorter intro; add a comparison table" className={textareaClass} />
-                <SubmitButton pendingText="Starting">Rewrite, about {CREDIT_COSTS.article_quick} credits</SubmitButton>
+                <textarea name="instruction" rows={3} required placeholder="Shorter intro; add a comparison table" className={textareaClass} aria-label="What to change" />
+                <p className="text-[12px] text-ink-3">Changes only what you ask for and keeps your own edits. The result is fact-checked.</p>
+                <SubmitButton pendingText="Starting">Revise, about {CREDIT_COSTS.article_quick} credits</SubmitButton>
+              </form>
+              <form action={A.contentRegenerateAction.bind(null, projectId, c.id)} className="mt-4 pt-4 border-t border-line grid gap-2">
+                <p className="text-[12px] text-ink-3">Or write a new draft from scratch. Your edits to this revision are not carried over.</p>
+                <SubmitButton variant="ghost" pendingText="Starting" confirm="Write a new draft from scratch? Edits you made to this revision will not be in it.">
+                  Start over, about {CREDIT_COSTS.article_quick} credits
+                </SubmitButton>
               </form>
             </Panel>
           )}

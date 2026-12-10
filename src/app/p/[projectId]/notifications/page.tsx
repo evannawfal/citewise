@@ -4,10 +4,10 @@ import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { CATEGORIES, rulesFor } from "@/lib/notify";
 import { CHANNELS, channelConfigured } from "@/lib/channels";
-import { Notice, PageHeader, Panel, cx, fmtAgo, inputClass } from "@/components/ui";
+import { Notice, PageHeader, Panel, cx, fmtAgo, fmtDate, inputClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
-import { linkChannel, markAllRead, saveRule, unlinkChannel } from "../actions-notifications";
+import { linkChannel, markAllRead, saveRule, unlinkChannel, weeklySummary } from "../actions-notifications";
 
 export const metadata = { title: "Notifications" };
 
@@ -18,11 +18,14 @@ export default async function Notifications({ params, searchParams }: { params: 
   const sp = await searchParams;
   const { session } = await requireProject(projectId);
   const db = await getDb();
-  const [rules, conns, feed] = await Promise.all([
+  const [rules, conns, feed, [summaryFlow]] = await Promise.all([
     rulesFor(session.workspaceId, session.userId),
     db.select().from(s.channelConnections).where(and(eq(s.channelConnections.workspaceId, session.workspaceId), eq(s.channelConnections.userId, session.userId))),
     db.select().from(s.notifications).where(eq(s.notifications.workspaceId, session.workspaceId)).orderBy(desc(s.notifications.createdAt)).limit(40),
+    db.select().from(s.workflows).where(and(eq(s.workflows.projectId, projectId), eq(s.workflows.recipe, "weekly_digest"))).limit(1),
   ]);
+  const summaryOn = summaryFlow?.status === "active";
+  const insightEmail = rules.find((x) => x.category === "insight")?.channels.includes("email") ?? false;
   const linked = (c: string) => conns.find((x) => x.channel === c && x.status === "linked");
   const pendingCode = sp.link && sp.code ? CHANNELS.find((c) => c.id === sp.link) : null;
   const available = ["chat", "email", ...CHANNELS.filter((c) => c.id !== "email" && linked(c.id)).map((c) => c.id)];
@@ -41,6 +44,31 @@ export default async function Notifications({ params, searchParams }: { params: 
 
       <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start">
         <div className="grid gap-4">
+          <Panel
+            title="Weekly summary"
+            meta="Visibility change, rank and who leads, every Monday morning"
+            actions={
+              <form action={weeklySummary.bind(null, projectId, !summaryOn)}>
+                <SubmitButton size="sm" variant={summaryOn ? "ghost" : undefined}>
+                  {summaryOn ? "Turn off" : "Turn on"}
+                </SubmitButton>
+              </form>
+            }
+          >
+            <p className="text-[13px] text-ink-2">
+              {summaryOn ? (
+                <>
+                  On. {summaryFlow.nextRunAt ? `Next summary ${fmtDate(summaryFlow.nextRunAt, true)}. ` : ""}
+                  {insightEmail ? "It reaches you by email." : "Email is off for Insights below, so it only shows in the app."} It goes to everyone in the workspace through the channels they picked for Insights.{" "}
+                  <Link href={`/p/${projectId}/workflows/${summaryFlow.id}`} className="underline underline-offset-2">
+                    See the workflow
+                  </Link>
+                </>
+              ) : (
+                <>A short message you can forward: how visibility moved against the previous 7 days, where you rank and who leads, with the number of answers behind each figure. Turning it on also adds email to your Insights channels.{!channelConfigured("email") && " Email is not set up on this server yet, so it will show in the app only."}</>
+              )}
+            </p>
+          </Panel>
           {CATEGORIES.map((cat) => {
             const r = rules.find((x) => x.category === cat.id)!;
             return (

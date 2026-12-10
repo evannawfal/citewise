@@ -1,17 +1,38 @@
 import Link from "next/link";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { overview, METRIC_DEFINITIONS } from "@/lib/metrics";
 import { platformInfo } from "@/lib/platforms";
+import { runProgress } from "@/lib/scans";
+import { researchState } from "@/lib/research";
+import { KIND_LABEL, STATUS_LABEL } from "@/lib/labels";
 import { Bar, Delta, Empty, Fraction, Notice, PageHeader, Panel, Rate, Stat, Status, Tag, ButtonLink, fmtAgo, fmtPct } from "@/components/ui";
 import { TrendChart } from "@/components/trend-chart";
 import { FilterBar } from "@/components/filters";
 import { Flash } from "@/components/flash";
-import { SubmitButton } from "@/components/client";
+import { AutoRefresh, SubmitButton } from "@/components/client";
+import { RunFirstScan } from "@/components/run-first-scan";
 import { suggestCategoryAction } from "./actions";
 
 export const metadata = { title: "Overview" };
+
+const IMPACT_LABEL: Record<string, string> = { high: "High impact", medium: "Medium impact", low: "Low impact" };
+const EFFORT_LABEL: Record<string, string> = { small: "Small effort", medium: "Medium effort", large: "Large effort" };
+// Fewer answers than this say too little about a topic to call it weakest
+const MIN_TOPIC_ANSWERS = 3;
+// Below this a dashboard is mostly zeros; show scan progress instead
+const MIN_ANSWERS_FOR_DASHBOARD = 10;
+
+// Rough time left from the pace so far; before enough answers land, the same
+// estimate the scan was queued with.
+function minutesLeft(run: { startedAt: Date | null }, p: { total: number; pending: number; done: number }) {
+  if (run.startedAt && p.done >= 5) {
+    const elapsedMin = (Date.now() - run.startedAt.getTime()) / 60_000;
+    if (elapsedMin > 0) return p.pending / (p.done / elapsedMin);
+  }
+  return Math.max(1, Math.ceil(p.total / 8));
+}
 
 const RANGES = [
   { value: "7", label: "7 days" },
@@ -27,9 +48,14 @@ export default async function Overview({ params, searchParams }: { params: Promi
   const scope = sp.scope === "niche" || sp.scope === "category" ? sp.scope : null;
   const ov = await overview(projectId, { rangeDays, platform: sp.platform, topic: sp.topic, scope });
   const db = await getDb();
-  const [pulse, topActions] = await Promise.all([
+  const [pulse, nextUp, doneActions, rs] = await Promise.all([
     db.select().from(s.notifications).where(eq(s.notifications.projectId, projectId)).orderBy(desc(s.notifications.createdAt)).limit(6),
-    db.select().from(s.actions).where(and(eq(s.actions.projectId, projectId), eq(s.actions.status, "suggested"))).orderBy(s.actions.rank).limit(4),
+    db.select().from(s.actions).where(and(eq(s.actions.projectId, projectId), inArray(s.actions.status, ["suggested", "in_progress"]))).orderBy(s.actions.rank).limit(4),
+    db
+      .select({ id: s.actions.id, title: s.actions.title, doneAt: s.actions.doneAt })
+      .from(s.actions)
+      .where(and(eq(s.actions.projectId, projectId), isNotNull(s.actions.doneAt), inArray(s.actions.status, ["done", "verified", "unverified"]))),
+    researchState(projectId),
   ]);
   const base = `/p/${projectId}`;
   const answersHref = (extra: string) => `${base}/answers?range=${rangeDays}${sp.platform ? `&platform=${sp.platform}` : ""}${sp.topic ? `&topic=${encodeURIComponent(sp.topic)}` : ""}${extra}`;
@@ -39,16 +65,73 @@ export default async function Overview({ params, searchParams }: { params: Promi
   const leader = ov.leaderboard[0];
   const run = ov.latestRun;
   const runFailed = run && (run.status === "partial" || run.status === "failed");
+  const scanning = !!run && (run.status === "queued" || run.status === "running");
+  const marks = doneActions.filter((a) => a.doneAt).map((a) => ({ date: a.doneAt!.toISOString().slice(0, 10), label: a.title, href: `${base}/plan/${a.id}` }));
+  const verdictAction = nextUp.find((a) => a.status === "suggested") ?? nextUp[0];
+  // Weakest first: lowest brand visibility, bigger samples breaking ties
+  const topics = ov.topicRankings
+    .map((t) => ({ ...t, brand: t.ranked.find((r) => r.isBrand)! }))
+    .sort((a, b) => (a.brand.visibility.pct ?? 0) - (b.brand.visibility.pct ?? 0) || b.answers - a.answers);
+  const weakest = topics.find((t) => t.answers >= MIN_TOPIC_ANSWERS && t.brandRank !== 1);
 
-  if (!ov.window.answerCount && !run) {
+  if (scanning && ov.window.inScope < MIN_ANSWERS_FOR_DASHBOARD) {
+    const progress = await runProgress(run.id);
+    const pct = progress.total ? (progress.done / progress.total) * 100 : 0;
+    const left = minutesLeft(run, progress);
+    return (
+      <>
+        <Flash sp={sp} />
+        <PageHeader title="Overview" sub="Your first scan is running. This page fills in as engines answer." />
+        <Panel title="First scan" meta={`${progress.done} of ${progress.total} answers collected`}>
+          <div className="grid gap-4 max-w-[640px]">
+            <div className="grid gap-2">
+              <Bar pct={pct} tone="accent" />
+              <p className="text-[13px] text-ink-2 tnum">
+                {progress.done} of {progress.total} answers collected{progress.failed ? <span className="text-neg">, {progress.failed} failed</span> : null}. {left < 1 ? "Under a minute left." : `About ${Math.ceil(left)} ${Math.ceil(left) === 1 ? "minute" : "minutes"} left.`}
+              </p>
+            </div>
+            <ul className="grid gap-1 text-[12px] text-ink-2">
+              {Object.entries(progress.platforms).map(([platform, p]) => (
+                <li key={platform} className="flex justify-between gap-3">
+                  <span>{platformInfo(platform as Parameters<typeof platformInfo>[0]).label}</span>
+                  <span className="tnum">
+                    {p.total - p.pending} of {p.total}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[12px] text-ink-3">When the scan finishes, research reads your site and builds the plan.</p>
+            {progress.done > progress.failed && (
+              <div>
+                <ButtonLink href={`${base}/answers?run=${run.id}`}>Read answers as they arrive</ButtonLink>
+              </div>
+            )}
+          </div>
+        </Panel>
+      </>
+    );
+  }
+
+  if (!ov.window.answerCount && (!run || runFailed)) {
     return (
       <>
         <PageHeader title="Overview" />
         <Panel>
           <Empty
             title="No answers yet"
-            body={<>The first scan asks every tracked prompt on each connected engine. Results appear here as answers come in.</>}
-            action={<ButtonLink href={`${base}/runs`} variant="primary">Go to scans</ButtonLink>}
+            body={
+              runFailed ? (
+                <>
+                  The latest scan produced no usable answers.{" "}
+                  <Link href={`${base}/runs`} className="underline underline-offset-2">
+                    See the scan
+                  </Link>
+                </>
+              ) : (
+                <>The first scan asks every tracked prompt on each connected engine. Results appear here as answers come in.</>
+              )
+            }
+            action={<RunFirstScan projectId={projectId} project={project} />}
           />
         </Panel>
       </>
@@ -58,6 +141,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
   return (
     <>
       <Flash sp={sp} />
+      <AutoRefresh active={!!rs.running} />
       <PageHeader
         title="Overview"
         sub={
@@ -66,6 +150,32 @@ export default async function Overview({ params, searchParams }: { params: Promi
           </>
         }
       />
+      {b.visibility.den > 0 && (
+        <p className="-mt-3 mb-5 max-w-[80ch] text-[15px] leading-[22px]">
+          {ov.brandName} appears in {fmtPct(b.visibility.pct)} of answers ({b.visibility.num} of {b.visibility.den})
+          {b.rank != null && (
+            <>
+              , ranking {b.rank === 1 ? "first" : b.rank} of {b.companiesNamed} companies named
+              {leader && !leader.isBrand && <>, behind {leader.name} at {fmtPct(leader.visibility.pct)}</>}
+            </>
+          )}
+          .{" "}
+          {weakest && (
+            <>
+              Weakest topic is {weakest.topic}, where it is named in {fmtPct(weakest.brand.visibility.pct)} of {weakest.answers} answers.{" "}
+            </>
+          )}
+          {verdictAction && (
+            <>
+              {verdictAction.status === "in_progress" ? "In progress: " : "Start with: "}
+              <Link href={`${base}/plan/${verdictAction.id}`} className="underline underline-offset-2">
+                {verdictAction.title}
+              </Link>
+              .
+            </>
+          )}
+        </p>
+      )}
       <FilterBar
         base={base}
         params={sp}
@@ -103,23 +213,62 @@ export default async function Overview({ params, searchParams }: { params: Promi
         </div>
       )}
 
-      <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
-        <Stat label="Visibility" value={fmtPct(b.visibility.pct, 1)} sub={<Link href={answersHref("&company=brand")} className="hover:underline underline-offset-4"><Fraction f={b.visibility} /></Link>} foot={<Delta value={b.visibilityDelta} compare={`vs prior ${rangeDays} days`} />} />
-        <Stat label="Recommended" value={fmtPct(b.recommendation.pct, 1)} sub={<Link href={answersHref("&company=brand&stance=recommended")} className="hover:underline underline-offset-4"><Fraction f={b.recommendation} /></Link>} foot={<Delta value={b.recommendationDelta} compare={`vs prior ${rangeDays} days`} />} />
-        <Stat label="Citation share" value={fmtPct(b.citationShare.pct, 1)} sub={<Link href={answersHref("&cited=owned")} className="hover:underline underline-offset-4"><Fraction f={b.citationShare} /></Link>} foot={<Delta value={b.citationShareDelta} compare={`vs prior ${rangeDays} days`} />} />
-        <Stat
-          label="Prominence"
-          value={fmtPct(b.prominence, 1)}
-          sub={<span className="text-[12px] text-ink-3 tnum" title={METRIC_DEFINITIONS.position}>{b.averagePosition != null ? `place ${b.averagePosition.toFixed(1)} when named` : "never named"}</span>}
-          foot={<Delta value={b.prominenceDelta} compare={`vs prior ${rangeDays} days`} />}
-        />
+      <div className="grid xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-4 items-start">
+        <div>
+          <div className="grid grid-cols-2 gap-4">
+            <Stat label="Visibility" value={fmtPct(b.visibility.pct, 1)} sub={<Link href={answersHref("&company=brand")} className="hover:underline underline-offset-4"><Fraction f={b.visibility} /></Link>} foot={<Delta value={b.visibilityDelta} compare={`vs prior ${rangeDays} days`} />} />
+            <Stat label="Recommended" value={fmtPct(b.recommendation.pct, 1)} sub={<Link href={answersHref("&company=brand&stance=recommended")} className="hover:underline underline-offset-4"><Fraction f={b.recommendation} /></Link>} foot={<Delta value={b.recommendationDelta} compare={`vs prior ${rangeDays} days`} />} />
+            <Stat label="Citation share" value={fmtPct(b.citationShare.pct, 1)} sub={<Link href={answersHref("&cited=owned")} className="hover:underline underline-offset-4"><Fraction f={b.citationShare} /></Link>} foot={<Delta value={b.citationShareDelta} compare={`vs prior ${rangeDays} days`} />} />
+            <Stat
+              label="Prominence"
+              value={fmtPct(b.prominence, 1)}
+              sub={<span className="text-[12px] text-ink-3 tnum" title={METRIC_DEFINITIONS.position}>{b.averagePosition != null ? `place ${b.averagePosition.toFixed(1)} when named` : "never named"}</span>}
+              foot={<Delta value={b.prominenceDelta} compare={`vs prior ${rangeDays} days`} />}
+            />
+          </div>
+          <p className="mt-2 text-[12px] text-ink-3">
+            {ov.window.inScope.toLocaleString()} in-scope answers from {ov.promptsMeasured} prompts; {ov.window.failed} failed calls excluded.{b.visibilityDelta == null ? ` No earlier ${rangeDays}-day period to compare yet.` : ""} Question coverage {fmtPct(b.coverage.pct)} <Fraction f={b.coverage} />.{" "}
+            <span title={Object.values(METRIC_DEFINITIONS).join("\n")} className="underline decoration-dotted underline-offset-2 cursor-help">
+              How these are counted
+            </span>
+          </p>
+        </div>
+        <Panel title="Next up" meta="Top of the plan" actions={<Link href={`${base}/plan`} className="text-[12px] text-ink-2 hover:text-ink">Open plan</Link>} pad={false}>
+          {rs.running && (
+            <p className="px-4 py-2.5 border-b border-line text-[12px] text-ink-2">
+              Research is running: <span className="text-ink">{rs.running.stage ?? "Queued"}</span>. New work appears here when it finishes.
+            </p>
+          )}
+          {nextUp.length ? (
+            <ul className="divide-y divide-line">
+              {nextUp.map((a) => (
+                <li key={a.id} className="px-4 py-2.5">
+                  <Link href={`${base}/plan/${a.id}`} className="text-[13px] hover:underline underline-offset-4 line-clamp-2">
+                    {a.title}
+                  </Link>
+                  <p className="text-[12px] text-ink-3 mt-0.5 line-clamp-1">{a.why}</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    <Tag>{KIND_LABEL[a.kind] ?? a.kind}</Tag>
+                    <Tag>{IMPACT_LABEL[a.impact] ?? a.impact}</Tag>
+                    <Tag>{EFFORT_LABEL[a.effort] ?? a.effort}</Tag>
+                    {a.status === "in_progress" && <Tag>{STATUS_LABEL.in_progress}</Tag>}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            !rs.running && (
+              <p className="px-4 py-6 text-[13px] text-ink-2">
+                {scanning || !rs.hasScan
+                  ? "The plan is built after the first scan finishes."
+                  : rs.last?.status === "failed"
+                    ? "The last research run failed. Run it again from the Plan page."
+                    : "No open work right now."}
+              </p>
+            )
+          )}
+        </Panel>
       </div>
-      <p className="mt-2 text-[12px] text-ink-3">
-        {ov.window.inScope.toLocaleString()} in-scope answers from {ov.promptsMeasured} prompts; {ov.window.failed} failed calls excluded.{b.visibilityDelta == null ? ` No earlier ${rangeDays}-day period to compare yet.` : ""} Question coverage {fmtPct(b.coverage.pct)} <Fraction f={b.coverage} />.{" "}
-        <span title={Object.values(METRIC_DEFINITIONS).join("\n")} className="underline decoration-dotted underline-offset-2 cursor-help">
-          How these are counted
-        </span>
-      </p>
 
       {!scope && (
         <div className="mt-6 grid md:grid-cols-2 gap-4">
@@ -146,7 +295,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
 
       <div className="mt-6 grid xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-4">
         <Panel title="Visibility over time" meta="Share of in-scope answers naming each company, per day (UTC)">
-          <TrendChart data={ov.trend} series={ov.companies.map((c) => ({ key: c.key, name: c.name, isBrand: c.isBrand }))} />
+          <TrendChart data={ov.trend} series={ov.companies.map((c) => ({ key: c.key, name: c.name, isBrand: c.isBrand }))} marks={marks} />
         </Panel>
         <Panel title="Leaderboard" meta={`${ov.window.inScope} answers, ${b.companiesNamed} companies named`} pad={false}>
           <ol className="divide-y divide-line">
@@ -189,7 +338,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
         </Panel>
       </div>
 
-      <div className="mt-4 grid xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-4">
+      <div className={`mt-4 grid gap-4 ${pulse.length ? "xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]" : ""}`}>
         <Panel title="By engine" meta="Each engine's answers are collected the same way every scan" pad={false}>
           <div className="overflow-x-auto">
             <table className="data-table">
@@ -235,45 +384,28 @@ export default async function Overview({ params, searchParams }: { params: Promi
           </div>
         </Panel>
 
-        <Panel title="Next up" meta="Top of the plan" actions={<Link href={`${base}/plan`} className="text-[12px] text-ink-2 hover:text-ink">Open plan</Link>} pad={false}>
-          {topActions.length ? (
-            <ul className="divide-y divide-line">
-              {topActions.map((a) => (
-                <li key={a.id} className="px-4 py-2.5">
-                  <Link href={`${base}/plan/${a.id}`} className="text-[13px] hover:underline underline-offset-4 line-clamp-2">
-                    {a.title}
-                  </Link>
-                  <p className="text-[12px] text-ink-3 mt-0.5 line-clamp-1">{a.why}</p>
+        {pulse.length > 0 && (
+          <Panel title="Recent activity" pad={false}>
+            <ul className="py-2">
+              {pulse.map((n) => (
+                <li key={n.id} className="px-4 py-1.5 flex items-baseline justify-between gap-3 text-[12px]">
+                  {n.href ? (
+                    <Link href={n.href} className="truncate text-ink-2 hover:text-ink">
+                      {n.title}: {n.message}
+                    </Link>
+                  ) : (
+                    <span className="truncate text-ink-2">{n.title}</span>
+                  )}
+                  <span className="text-ink-3 shrink-0 tnum">{fmtAgo(n.createdAt)}</span>
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="px-4 py-6 text-[13px] text-ink-2">The plan appears after the first research run finishes.</p>
-          )}
-          {pulse.length > 0 && (
-            <div className="border-t border-line">
-              <p className="px-4 pt-3 text-[12px] text-ink-3">Recent activity</p>
-              <ul className="pb-2">
-                {pulse.map((n) => (
-                  <li key={n.id} className="px-4 py-1.5 flex items-baseline justify-between gap-3 text-[12px]">
-                    {n.href ? (
-                      <Link href={n.href} className="truncate text-ink-2 hover:text-ink">
-                        {n.title}: {n.message}
-                      </Link>
-                    ) : (
-                      <span className="truncate text-ink-2">{n.title}</span>
-                    )}
-                    <span className="text-ink-3 shrink-0 tnum">{fmtAgo(n.createdAt)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </Panel>
+          </Panel>
+        )}
       </div>
 
       <div className="mt-4 grid xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)] gap-4">
-        <Panel title="Rankings by topic" meta={`${ov.brandName} ranks first in ${ov.topicRankings.filter((t) => t.brandRank === 1).length} of ${ov.topicRankings.length} topics`} pad={false}>
+        <Panel title="Rankings by topic" meta={`Weakest first. ${ov.brandName} ranks first in ${ov.topicRankings.filter((t) => t.brandRank === 1).length} of ${ov.topicRankings.length} topics`} pad={false}>
           {ov.topicRankings.length ? (
             <div className="overflow-x-auto">
               <table className="data-table">
@@ -284,11 +416,12 @@ export default async function Overview({ params, searchParams }: { params: Promi
                     <th className="num">Rank</th>
                     <th>Leader</th>
                     <th className="num">Answers</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
-                  {ov.topicRankings.map((t) => {
-                    const brand = t.ranked.find((r) => r.isBrand)!;
+                  {topics.map((t) => {
+                    const brand = t.brand;
                     const lead = t.ranked[0];
                     return (
                       <tr key={t.topic}>
@@ -313,6 +446,14 @@ export default async function Overview({ params, searchParams }: { params: Promi
                           )}
                         </td>
                         <td className="num tnum">{t.answers}</td>
+                        <td className="text-right">
+                          <Link href={`${base}/plan?topic=${encodeURIComponent(t.topic)}`} className="text-[12px] text-ink-2 hover:text-ink hover:underline underline-offset-4 whitespace-nowrap mr-3">
+                            Plan
+                          </Link>
+                          <Link href={`${base}/prompts?topic=${encodeURIComponent(t.topic)}`} className="text-[12px] text-ink-2 hover:text-ink hover:underline underline-offset-4 whitespace-nowrap">
+                            Prompts
+                          </Link>
+                        </td>
                       </tr>
                     );
                   })}

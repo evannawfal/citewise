@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { loadProjectContext } from "@/lib/data/context";
 import { findMatches } from "@/lib/analyzer/match";
 import { SOURCE_LABEL } from "@/lib/analyzer/urls";
 import { platformInfo } from "@/lib/platforms";
+import { KIND_LABEL, STATUS_LABEL, STATUS_TONE } from "@/lib/labels";
+import { verdictOf } from "@/lib/data/explore";
 import { AnswerText } from "@/components/answer-text";
 import { Notice, PageHeader, Panel, Status, Tag, fmtDate, selectClass } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
@@ -22,7 +24,7 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
   const db = await getDb();
   const [a] = await db.select().from(s.answers).where(and(eq(s.answers.id, answerId), eq(s.answers.projectId, projectId)));
   if (!a) notFound();
-  const [[pv], [prompt], [run], mentions, citations, flags, ctx] = await Promise.all([
+  const [[pv], [prompt], [run], mentions, citations, flags, ctx, siblings, openActions] = await Promise.all([
     db.select().from(s.promptVersions).where(eq(s.promptVersions.id, a.promptVersionId)),
     db.select().from(s.prompts).where(eq(s.prompts.id, a.promptId)),
     db.select().from(s.visibilityRuns).where(eq(s.visibilityRuns.id, a.runId)),
@@ -30,7 +32,46 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
     db.select().from(s.citations).where(eq(s.citations.answerId, a.id)).orderBy(s.citations.position),
     db.select().from(s.accuracyFlags).where(eq(s.accuracyFlags.answerId, a.id)),
     loadProjectContext(projectId),
+    // This scan and earlier ones, for the same question on every engine
+    db
+      .select({ id: s.answers.id, runId: s.answers.runId, platform: s.answers.platform, repetition: s.answers.repetition, versionId: s.answers.promptVersionId, runAt: s.visibilityRuns.createdAt })
+      .from(s.answers)
+      .innerJoin(s.visibilityRuns, eq(s.visibilityRuns.id, s.answers.runId))
+      .where(
+        and(
+          eq(s.answers.projectId, projectId),
+          eq(s.answers.promptId, a.promptId),
+          inArray(s.answers.status, ["succeeded", "succeeded_no_citations"]),
+          sql`${s.visibilityRuns.createdAt} <= (select created_at from visibility_runs where id = ${a.runId})`,
+        ),
+      )
+      .orderBy(desc(s.visibilityRuns.createdAt), s.answers.platform, s.answers.repetition)
+      .limit(300),
+    db
+      .select({ id: s.actions.id, title: s.actions.title, kind: s.actions.kind, status: s.actions.status })
+      .from(s.actions)
+      .where(and(eq(s.actions.projectId, projectId), notInArray(s.actions.status, ["dismissed", "verified", "superseded"]), sql`${s.actions.promptIds} @> ${JSON.stringify([a.promptId])}::jsonb`))
+      .orderBy(s.actions.rank),
   ]);
+  const siblingMentions = siblings.length
+    ? await db
+        .select({ answerId: s.mentions.answerId, stance: s.mentions.stance, reviewerStance: s.mentions.reviewerStance, listRank: s.mentions.listRank })
+        .from(s.mentions)
+        .where(and(eq(s.mentions.projectId, projectId), eq(s.mentions.isBrand, true), inArray(s.mentions.answerId, siblings.map((x) => x.id))))
+    : [];
+  // Per engine: its answers in this scan, and in the latest earlier scan that asked it
+  const labelOf = (id: string) => {
+    const m = siblingMentions.find((x) => x.answerId === id && x.reviewerStance !== "not_a_mention");
+    return m ? { stance: m.reviewerStance ?? m.stance, listRank: m.listRank } : { stance: null, listRank: null };
+  };
+  const engines = [...new Set(siblings.map((x) => x.platform))].map((platform) => {
+    const mine = siblings.filter((x) => x.platform === platform);
+    const now = mine.filter((x) => x.runId === a.runId);
+    const prevRun = mine.find((x) => x.runId !== a.runId)?.runId;
+    const prev = prevRun ? mine.filter((x) => x.runId === prevRun) : [];
+    const cell = (xs: typeof mine) => (xs.length ? { id: xs[0].id, reworded: xs[0].versionId !== a.promptVersionId, verdict: verdictOf(xs.map((x) => labelOf(x.id))) } : null);
+    return { platform, now: cell(now), prev: cell(prev) };
+  });
   const text = a.text ?? "";
   const counted = new Set(mentions.filter((m) => m.reviewerStance !== "not_a_mention").map((m) => m.companyKey));
   const spans = findMatches(text, ctx.matchables, ctx.brand.notConfusedWith)
@@ -63,6 +104,42 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
               <p className="text-[13px] text-ink-2">The engine returned no answer text for this query{a.platform === "google_ai_overview" ? " (no AI Overview was shown)" : ""}.</p>
             )}
           </Panel>
+
+          {engines.length > 1 || engines.some((e) => e.prev) ? (
+            <Panel title="Same question on other engines" meta="This scan and the one before it" pad={false}>
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Engine</th>
+                    <th>This scan</th>
+                    <th>Previous scan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {engines.map((e) => (
+                    <tr key={e.platform}>
+                      <td className="text-[13px] whitespace-nowrap">
+                        {platformInfo(e.platform).short}
+                        {e.platform === a.platform && <span className="text-[12px] text-ink-3">, this answer</span>}
+                      </td>
+                      {[e.now, e.prev].map((c, i) => (
+                        <td key={i}>
+                          {c ? (
+                            <Link href={`/p/${projectId}/answers/${c.id}`} className="hover:underline underline-offset-4">
+                              <Status tone={c.verdict.named ? "green" : "red"}>{c.verdict.label}</Status>
+                            </Link>
+                          ) : (
+                            <span className="text-[12px] text-ink-3">No answer</span>
+                          )}
+                          {c?.reworded && i === 1 && <span className="ml-1.5 text-[11px] text-ink-3">older wording</span>}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Panel>
+          ) : null}
 
           <Panel title="Citations" meta={a.status === "succeeded_no_citations" ? "This answer came back with no citation data. It is not counted as zero citations." : `${citations.length} sources, in the engine's order`} pad={false}>
             {citations.length ? (
@@ -188,6 +265,30 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
               <dt className="text-ink-3">Analyzer</dt>
               <dd className="font-mono text-[12px]">{a.analyzedVersion ?? "not analyzed"}</dd>
             </dl>
+          </Panel>
+          <Panel title="Work on this" meta="Open plan actions for this question" pad={false}>
+            {openActions.length ? (
+              <ul className="divide-y divide-line">
+                {openActions.map((x) => (
+                  <li key={x.id} className="px-4 py-3">
+                    <Link href={`/p/${projectId}/plan/${x.id}`} className="text-[13px] hover:underline underline-offset-4 line-clamp-2">
+                      {x.title}
+                    </Link>
+                    <div className="mt-1 flex items-center gap-2 text-[12px] text-ink-3">
+                      <span>{KIND_LABEL[x.kind] ?? x.kind}</span>
+                      <Status tone={STATUS_TONE[x.status]}>{STATUS_LABEL[x.status]}</Status>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-4 text-[13px] text-ink-2">
+                No open action targets this question.{" "}
+                <Link href={`/p/${projectId}/plan`} className="underline underline-offset-2 hover:text-ink">
+                  See the plan
+                </Link>
+              </p>
+            )}
           </Panel>
           <Link href={`/p/${projectId}/answers?prompt=${a.promptId}`} className="text-[13px] text-ink-2 hover:text-ink">
             Every answer to this prompt

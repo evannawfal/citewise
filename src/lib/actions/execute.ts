@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, max, min, sql, type SQL } from "drizzle-orm";
 import { structuredPatch } from "diff";
 import { z } from "zod";
 import { getDb, schema as s } from "@/db";
@@ -253,13 +253,15 @@ export async function startAction(actionId: string, actor: Actor) {
   await logEvent(a.id, "started", actor);
 }
 
-export async function completeAction(actionId: string, actor: Actor, url?: string | null) {
+// verifyDelayMs: how long to wait before checking the live page. A merge
+// needs time to deploy before the change can be seen.
+export async function completeAction(actionId: string, actor: Actor, url?: string | null, verifyDelayMs = 1000) {
   const a = await getAction(actionId);
   if (a.status === "done" || a.status === "verified") return;
   if (a.status === "dismissed" || a.status === "superseded") throw new ActionError(`Cannot complete an action that is ${a.status}.`);
   await setStatus(a.id, "done", { doneUrl: url ?? a.doneUrl ?? a.targetUrl, doneAt: new Date() });
   await logEvent(a.id, "done", actor, url ?? undefined);
-  await enqueue("verify_action", { actionId: a.id }, { delayMs: 1000, maxAttempts: 2 });
+  await enqueue("verify_action", { actionId: a.id }, { delayMs: verifyDelayMs, maxAttempts: 2 });
 }
 
 export async function dismissAction(actionId: string, actor: Actor, reason?: string) {
@@ -292,7 +294,8 @@ export async function setRankOverride(actionId: string, rank: number | null) {
 // Check the finished work once: the page is live and says what it should.
 export async function verifyAction(actionId: string) {
   const a = await getAction(actionId);
-  if (a.status !== "done" && a.status !== "unverified") return;
+  const sent = a.status === "sent" && a.kind === "outreach";
+  if (a.status !== "done" && a.status !== "unverified" && !sent) return;
   const ctx = await loadProjectContext(a.projectId);
   const url = a.doneUrl ?? a.targetUrl;
   let ok = false;
@@ -329,6 +332,48 @@ export async function verifyAction(actionId: string) {
   } catch (e) {
     note = `Could not check: ${(e as Error).message}`;
   }
-  await setStatus(a.id, ok ? "verified" : "unverified", { checkNote: note });
+  if (sent && !ok) {
+    // A pitch that has not landed yet is not a failure; keep waiting.
+    await setStatus(a.id, "sent", { checkNote: note });
+    await logEvent(a.id, "rechecked", "jam", note);
+    return;
+  }
+  // Measurement starts from the moment the brand was first seen on the page
+  await setStatus(a.id, ok ? "verified" : "unverified", { checkNote: note, ...(sent ? { doneAt: new Date(), doneUrl: url } : {}) });
   await logEvent(a.id, ok ? "verified" : "unverified", "jam", note);
 }
+
+const DAY = 86_400_000;
+
+// Sent pitches are checked again every few days until the page names the brand
+// or the pitch is old enough to give up on. Finished work that could not be
+// confirmed is checked daily for a week, since a deploy or a cache can lag
+// behind the first look.
+export async function queueSentRechecks() {
+  await queueRechecks(and(eq(s.actions.status, "sent"), eq(s.actions.kind, "outreach"))!, ["sent", "rechecked"], 3 * DAY, 90 * DAY);
+  await queueRechecks(eq(s.actions.status, "unverified"), ["done", "unverified"], DAY, 7 * DAY);
+}
+
+async function queueRechecks(which: SQL, eventKinds: string[], every: number, until: number) {
+  const db = await getDb();
+  const sent = await db.select({ id: s.actions.id }).from(s.actions).where(which);
+  if (!sent.length) return;
+  const ids = sent.map((x) => x.id);
+  const last = await db
+    .select({ actionId: s.actionEvents.actionId, first: min(s.actionEvents.createdAt), last: max(s.actionEvents.createdAt) })
+    .from(s.actionEvents)
+    .where(and(inArray(s.actionEvents.actionId, ids), inArray(s.actionEvents.kind, eventKinds)))
+    .groupBy(s.actionEvents.actionId);
+  const pending = await db
+    .select({ actionId: sql<string>`${s.jobs.payload}->>'actionId'` })
+    .from(s.jobs)
+    .where(and(eq(s.jobs.queue, "verify_action"), inArray(s.jobs.status, ["queued", "running"])));
+  const busy = new Set(pending.map((p) => p.actionId));
+  const now = Date.now();
+  for (const r of last) {
+    if (!r.first || !r.last || busy.has(r.actionId)) continue;
+    if (now - r.last.getTime() < every || now - r.first.getTime() > until) continue;
+    await enqueue("verify_action", { actionId: r.actionId }, { maxAttempts: 2 });
+  }
+}
+

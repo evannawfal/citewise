@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, notInArray } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { promptAnalytics } from "@/lib/metrics";
@@ -7,6 +7,7 @@ import { promptCap } from "@/lib/services/prompts";
 import { Empty, PageHeader, Panel, Rate, Status, Tag, fmtAgo, fmtPct, inputClass, selectClass, textareaClass } from "@/components/ui";
 import { AutoRefresh, SubmitButton } from "@/components/client";
 import { FilterBar } from "@/components/filters";
+import { byTopic, byWeakest, isNotWinning } from "@/lib/data/explore";
 import { Flash } from "@/components/flash";
 import * as A from "../actions";
 import { suggestPrompts } from "../actions-search";
@@ -20,19 +21,25 @@ export default async function Prompts({ params, searchParams }: { params: Promis
   const sp = await searchParams;
   await requireProject(projectId);
   const db = await getDb();
-  const [rows, cap, suggestions, [run]] = await Promise.all([
+  const [rows, cap, suggestions, [run], rivals, openActions] = await Promise.all([
     promptAnalytics(projectId, { rangeDays: 30 }),
     promptCap(projectId),
     db.select().from(s.promptSuggestions).where(and(eq(s.promptSuggestions.projectId, projectId), eq(s.promptSuggestions.status, "pending"))),
     db.select().from(s.promptSuggestionRuns).where(eq(s.promptSuggestionRuns.projectId, projectId)).orderBy(desc(s.promptSuggestionRuns.createdAt)).limit(1),
+    db.select({ id: s.competitors.id, name: s.competitors.name }).from(s.competitors).where(and(eq(s.competitors.projectId, projectId), eq(s.competitors.status, "tracked"))),
+    db.select({ id: s.actions.id, promptIds: s.actions.promptIds }).from(s.actions).where(and(eq(s.actions.projectId, projectId), notInArray(s.actions.status, ["dismissed", "verified", "superseded"]))),
   ]);
+  const rivalId = new Map(rivals.map((r) => [r.name, r.id]));
+  const actionsByPrompt = new Map<string, string[]>();
+  for (const a of openActions) for (const pid of a.promptIds) actionsByPrompt.set(pid, [...(actionsByPrompt.get(pid) ?? []), a.id]);
   const researching = run && (run.status === "queued" || run.status === "running");
   const topics = [...new Set(rows.map((r) => r.topic))].sort();
   const filtered = rows
     .filter((r) => !sp.topic || r.topic === sp.topic)
     .filter((r) => !sp.status || r.status === sp.status)
     .filter((r) => !sp.scope || r.scope === sp.scope)
-    .sort((a, b) => a.topic.localeCompare(b.topic) || (a.text ?? "").localeCompare(b.text ?? ""));
+    .filter((r) => sp.show !== "losing" || isNotWinning(r))
+    .sort(sp.sort === "topic" ? byTopic : byWeakest);
   const base = `/p/${projectId}/prompts`;
   const categoryN = rows.filter((r) => r.scope === "category").length;
 
@@ -54,6 +61,8 @@ export default async function Prompts({ params, searchParams }: { params: Promis
         groups={[
           { key: "topic", label: "Topic", allLabel: "All topics", options: topics.map((t) => ({ value: t, label: t })) },
           { key: "status", label: "Status", allLabel: "Any status", options: [{ value: "active", label: "Active" }, { value: "paused", label: "Paused" }] },
+          { key: "show", label: "Show", allLabel: "All prompts", options: [{ value: "losing", label: "Not winning" }] },
+          { key: "sort", label: "Sort", options: [{ value: "weakest", label: "Weakest first" }, { value: "topic", label: "By topic" }], defaultValue: "weakest" },
           { key: "scope", label: "Questions", allLabel: "Niche and category", options: [{ value: "niche", label: "Niche" }, { value: "category", label: "Category" }] },
         ]}
       />
@@ -111,7 +120,7 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                         </details>
                       </td>
                       <td className="text-[13px] text-ink-2 whitespace-nowrap">{p.topic}</td>
-                      <td className="num">{p.scored ? <Rate f={p.visibility} href={`/p/${projectId}/answers?prompt=${p.id}`} /> : <span className="text-ink-3 text-[12px]">{p.unscoredReason}</span>}</td>
+                      <td className="num">{p.scored ? <Rate f={p.visibility} href={`/p/${projectId}/answers?prompt=${p.id}&range=30`} /> : <span className="text-ink-3 text-[12px]">{p.unscoredReason}</span>}</td>
                       <td className="num">
                         <Rate f={p.shareOfVoice} />
                       </td>
@@ -119,18 +128,36 @@ export default async function Prompts({ params, searchParams }: { params: Promis
                       <td className="text-[13px] whitespace-nowrap">
                         {p.leader ? (
                           <>
-                            {p.leader.name}
-                            {!p.leader.tracked && <span className="text-[11px] text-ink-3"> not tracked</span>}
+                            {p.leader.tracked && rivalId.has(p.leader.name) ? (
+                              <Link href={`/p/${projectId}/answers?prompt=${p.id}&company=${rivalId.get(p.leader.name)}&range=30`} className="hover:underline underline-offset-4">
+                                {p.leader.name}
+                              </Link>
+                            ) : (
+                              p.leader.name
+                            )}
+                            {!p.leader.tracked && (
+                              <Link href={`/p/${projectId}/competitors`} className="text-[11px] text-ink-3 hover:text-ink hover:underline underline-offset-4">
+                                {" "}
+                                not tracked, add
+                              </Link>
+                            )}
                           </>
                         ) : (
                           <span className="text-ink-3">None</span>
                         )}
                       </td>
                       <td className="num tnum" title={p.lastObservedAt ? `Last answer ${fmtAgo(p.lastObservedAt)}` : undefined}>
-                        <Link href={`/p/${projectId}/answers?prompt=${p.id}`} className="hover:underline underline-offset-4">
+                        <Link href={`/p/${projectId}/answers?prompt=${p.id}&range=30&status=ok`} className="hover:underline underline-offset-4">
                           {p.executions}
                         </Link>
                         {p.failed ? <span className="text-neg text-[12px]">, {p.failed} failed</span> : null}
+                        {actionsByPrompt.get(p.id) && (
+                          <div className="text-[12px]">
+                            <Link href={actionsByPrompt.get(p.id)!.length === 1 ? `/p/${projectId}/plan/${actionsByPrompt.get(p.id)![0]}` : `/p/${projectId}/plan`} className="text-ink-2 hover:text-ink underline underline-offset-2">
+                              {actionsByPrompt.get(p.id)!.length} open {actionsByPrompt.get(p.id)!.length === 1 ? "action" : "actions"}
+                            </Link>
+                          </div>
+                        )}
                       </td>
                       <td className="whitespace-nowrap">
                         <div className="flex gap-1 justify-end">

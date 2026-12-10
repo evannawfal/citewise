@@ -6,6 +6,7 @@ import { researchState } from "@/lib/research";
 import { llmAvailable } from "@/lib/llm";
 import { buildAgentPrompt } from "@/lib/actions/agent-prompt";
 import { githubDestination } from "@/lib/actions/execute";
+import { measureActions } from "@/lib/actions/measure";
 import { Empty, PageHeader, Panel, Status, Tag, fmtAgo, cx } from "@/components/ui";
 import { AutoRefresh, CopyButton, SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
@@ -27,13 +28,14 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
     db.select().from(s.brands).where(eq(s.brands.projectId, projectId)),
     githubDestination(projectId),
   ]);
-  const open = all.filter((a) => (showClosed ? ["dismissed", "verified"].includes(a.status) : !["dismissed", "verified"].includes(a.status)));
+  const open = all.filter((a) => (showClosed ? ["dismissed", "verified"].includes(a.status) : !["dismissed", "verified"].includes(a.status))).filter((a) => !sp.topic || a.topic === sp.topic);
   const counts = Object.fromEntries(Object.keys(KIND_LABEL).map((k) => [k, open.filter((a) => a.kind === k).length]));
   const rows = open.filter((a) => !sp.kind || a.kind === sp.kind);
   const promptIds = [...new Set(rows.flatMap((a) => a.promptIds))];
   const prompts = promptIds.length
     ? await db.select({ id: s.prompts.id, text: s.promptVersions.text }).from(s.prompts).innerJoin(s.promptVersions, eq(s.promptVersions.id, s.prompts.currentVersionId)).where(inArray(s.prompts.id, promptIds))
     : [];
+  const measures = await measureActions(projectId, rows);
   const base = `/p/${projectId}/plan`;
   const running = !!rs.running;
   const report = rs.lastSucceeded?.report;
@@ -41,6 +43,7 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
     const q = new URLSearchParams();
     if (k) q.set("kind", k);
     if (sp.status) q.set("status", sp.status);
+    if (sp.topic) q.set("topic", sp.topic);
     const on = (sp.kind ?? null) === k;
     return (
       <Link key={label} href={`${base}${q.size ? `?${q}` : ""}`} className={cx("h-7 px-2.5 rounded-[5px] text-[12px] inline-flex items-center gap-1.5 border", on ? "bg-card border-line-strong text-ink font-medium" : "border-transparent text-ink-2 hover:bg-raised")}>
@@ -65,6 +68,14 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
         }
       />
 
+      {sp.topic && (
+        <p className="mb-3 text-[13px] text-ink-2">
+          Work for the topic {sp.topic}.{" "}
+          <Link href={`${base}${sp.status ? `?status=${sp.status}` : ""}`} className="underline underline-offset-2">
+            Show all topics
+          </Link>
+        </p>
+      )}
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1">
           {chip(null, "All", open.length)}
@@ -102,6 +113,8 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                   prompts: prompts.filter((p) => a.promptIds.includes(p.id)).map((p) => p.text),
                   repoHint: gh ? `${gh.dest.owner}/${gh.dest.repo}` : null,
                 });
+                const asked = prompts.find((p) => a.promptIds.includes(p.id))?.text;
+                const m = measures.get(a.id);
                 return (
                   <li key={a.id} className="px-4 py-3 grid md:grid-cols-[32px_1fr_auto] gap-x-3 gap-y-2 items-start hover:bg-[#fafaf7] transition-colors">
                     <span className="font-mono text-[12px] text-ink-3 tnum pt-0.5">{a.rank}</span>
@@ -110,6 +123,12 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                         {a.title}
                       </Link>
                       <p className="text-[12px] text-ink-2 mt-0.5 line-clamp-2">{a.why}</p>
+                      {asked && <p className="text-[12px] text-ink-3 mt-0.5 line-clamp-1">Buyer question: {asked}</p>}
+                      {m && m.before.n > 0 && m.after.n > 0 && (
+                        <p className="text-[12px] text-ink-2 mt-0.5 tnum">
+                          Named in {m.before.named} of {m.before.n} answers before, {m.after.named} of {m.after.n} after
+                        </p>
+                      )}
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         <Tag>{KIND_LABEL[a.kind]}</Tag>
                         <span className={cx("text-[12px]", a.impact === "high" ? "text-ink" : "text-ink-3")}>{a.impact[0].toUpperCase() + a.impact.slice(1)} impact</span>

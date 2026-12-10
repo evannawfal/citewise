@@ -1,9 +1,12 @@
+import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { PLATFORMS, platformConfigured } from "@/lib/platforms";
 import { CADENCE_LABEL, CREDIT_COSTS, answersPerMonth, quote } from "@/lib/plans";
 import { balance, recentCharges } from "@/lib/credits";
+import { billingConfigured } from "@/lib/billing";
+import { CADENCE_CHOICES, CREDIT_CHOICES, PROMPT_CAP_MAX, PROMPT_CAP_MIN, PROMPT_CAP_STEP } from "@/lib/plan-input";
 import { projectSpend } from "@/lib/spend";
 import { PageHeader, Panel, Field, inputClass, selectClass, textareaClass, fmtDate } from "@/components/ui";
 import { SubmitButton } from "@/components/client";
@@ -137,36 +140,46 @@ export default async function Settings({ params, searchParams }: { params: Promi
                 {plan.monthlyCredits.toLocaleString()} work credits. Estimated <span className="tnum text-ink">US${q.monthly}</span> per month.
                 {ws.trialEndsAt && ` Trial ends ${fmtDate(ws.trialEndsAt)}.`}
               </p>
-              <form action={A.planSettingsAction.bind(null, projectId)} className="grid grid-cols-2 gap-3">
-                <Field label="Prompt capacity">
-                  <input name="promptCap" type="number" min={50} max={1000} step={50} defaultValue={plan.promptCap} className={inputClass} />
-                </Field>
-                <Field label="Plan cadence">
-                  <select name="cadence" defaultValue={plan.cadence} className={selectClass}>
-                    {(["weekly", "every_other_day", "daily"] as const).map((k) => (
-                      <option key={k} value={k}>
-                        {CADENCE_LABEL[k]}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Monthly credits">
-                  <select name="credits" defaultValue={String(plan.monthlyCredits)} className={selectClass}>
-                    {[1000, 2000, 5000, 10000].map((n) => (
-                      <option key={n} value={n}>
-                        {n.toLocaleString()}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <label className="flex items-center gap-2 text-[13px] self-end h-8">
-                  <input type="checkbox" name="claude" defaultChecked={plan.claudeAddon} className="accent-[#1b1b18]" /> Claude add-on
-                </label>
-                <div className="col-span-2 flex justify-between items-center">
-                  <span className="text-[12px] text-ink-3">Billing is not connected; this sets limits only.</span>
-                  <SubmitButton disabled={session.role === "member"}>Update plan</SubmitButton>
-                </div>
-              </form>
+              {billingConfigured() ? (
+                <p className="text-[13px] text-ink-2">
+                  Plan changes are made and paid for on the{" "}
+                  <Link href={`/p/${projectId}/billing`} className="underline underline-offset-2 text-ink">
+                    Billing page
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <form action={A.planSettingsAction.bind(null, projectId)} className="grid grid-cols-2 gap-3">
+                  <Field label="Prompt capacity">
+                    <input name="promptCap" type="number" min={PROMPT_CAP_MIN} max={PROMPT_CAP_MAX} step={PROMPT_CAP_STEP} defaultValue={plan.promptCap} className={inputClass} />
+                  </Field>
+                  <Field label="Plan cadence">
+                    <select name="cadence" defaultValue={plan.cadence} className={selectClass}>
+                      {CADENCE_CHOICES.map((k) => (
+                        <option key={k} value={k}>
+                          {CADENCE_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Monthly credits">
+                    <select name="credits" defaultValue={String(plan.monthlyCredits)} className={selectClass}>
+                      {CREDIT_CHOICES.map((n) => (
+                        <option key={n} value={n}>
+                          {n.toLocaleString()}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <label className="flex items-center gap-2 text-[13px] self-end h-8">
+                    <input type="checkbox" name="claude" defaultChecked={plan.claudeAddon} className="accent-[#1b1b18]" /> Claude add-on
+                  </label>
+                  <div className="col-span-2 flex justify-between items-center">
+                    <span className="text-[12px] text-ink-3">Billing is not connected; this sets limits only. Owner only.</span>
+                    <SubmitButton disabled={session.role !== "owner"}>Update plan</SubmitButton>
+                  </div>
+                </form>
+              )}
               <div className="border-t border-line pt-3">
                 <p className="text-[13px] flex justify-between">
                   <span>Balance</span> <span className="font-mono tnum">{credits.toLocaleString()} credits</span>

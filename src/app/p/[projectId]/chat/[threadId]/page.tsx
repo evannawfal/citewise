@@ -16,7 +16,7 @@ import { ThreadList } from "../threads";
 export const metadata = { title: "Chat" };
 
 // Tool names read as plain verbs in the transcript
-const verb = (name: string) => name.replace(/_/g, " ").replace(/^get /, "read ").replace(/^list /, "list ");
+const verb = (name: string) => name.replace(/_/g, " ").replace(/^get /, "read ");
 
 export default async function Thread({ params, searchParams }: { params: Promise<{ projectId: string; threadId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { projectId, threadId } = await params;

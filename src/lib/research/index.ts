@@ -389,7 +389,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
   // company already answer?
   await setStage(rid, "Checking threads");
   if (!ctx.project.isDemo) {
-    for (const p of proposals.filter((x) => x.kind === "community" && x.targetUrl?.includes("reddit.com")).slice(0, 12)) {
+    for (const p of proposals.filter((x) => x.kind === "community" && isRedditUrl(x.targetUrl)).slice(0, 12)) {
       p.threadState = await redditThreadState(p.targetUrl!, [ctx.brand.name, ...ctx.brand.aliases]).catch(() => undefined);
       if (p.threadState === "answered") p.score *= 0.4;
       if (p.threadState === "closed") p.score *= 0.2;
@@ -666,6 +666,15 @@ function threadLabel(url: string, title: string) {
   const n = (seenTitles.get(base) ?? 0) + 1;
   seenTitles.set(base, n);
   return n > 1 ? `${base} (thread ${m?.[2] ?? n})` : base;
+}
+
+function isRedditUrl(url: string | null | undefined) {
+  try {
+    const h = new URL(url ?? "").hostname.toLowerCase();
+    return h === "reddit.com" || h.endsWith(".reddit.com");
+  } catch {
+    return false;
+  }
 }
 
 async function redditThreadState(url: string, names: string[]): Promise<"open" | "answered" | "closed"> {

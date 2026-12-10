@@ -116,3 +116,23 @@ describe("known-issue patches", () => {
     expect(() => Flag.parse("maybe")).toThrow();
   });
 });
+
+describe("email header addresses", () => {
+  it("reads the address inside the last angle brackets", async () => {
+    const { angleAddress } = await import("@/lib/channels");
+    expect(angleAddress("Ines <ines@example.com>")).toBe("ines@example.com");
+    expect(angleAddress("ines@example.com")).toBe("ines@example.com");
+    expect(angleAddress("<bounce@mail.example.com>", true)).toBe("bounce@mail.example.com");
+    expect(angleAddress("<>", true)).toBe("");
+    expect(angleAddress("<>")).toBe("<>");
+  });
+
+  it("stays fast on hostile headers", async () => {
+    const { angleAddress } = await import("@/lib/channels");
+    const start = performance.now();
+    angleAddress("<".repeat(200_000));
+    angleAddress("a".repeat(200_000));
+    angleAddress("<" + "<=".repeat(100_000));
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+});

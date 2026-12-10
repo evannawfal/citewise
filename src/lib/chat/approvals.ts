@@ -112,7 +112,7 @@ export async function requestApproval(ctx: ToolCtx, tool: ChatTool, input: Recor
 // Tool output is data from outside. It is fenced so the model can tell it
 // apart from instructions, and a fence inside the text cannot close it.
 export function fence(name: string, text: string) {
-  return `<tool_output name="${name}">\n${text.replace(/<\/?tool_output/gi, (m) => m.replace("<", "&lt;"))}\n</tool_output>`;
+  return `<tool_output name="${name}">\n${text.replace(/<\/?tool_output/gi, (m) => m.replace(/</g, "&lt;"))}\n</tool_output>`;
 }
 
 export async function decide(approvalId: string, who: { workspaceId: string; userId: string; role: string }, approve: boolean) {

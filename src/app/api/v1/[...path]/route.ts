@@ -65,7 +65,7 @@ async function handle(req: NextRequest, ctxp: { params: Promise<{ path: string[]
   try {
     if (write && !op.public) await requireActivePlan(auth.workspaceId);
     const result = await op.run({ auth, projectHeader: req.headers.get("x-citewise-project") }, parsed.data);
-    const status = req.method === "POST" && /executions|research-requests|visibility-runs|plan-batches|plan-requests|suggestions|runs$/.test(sub) ? 202 : 200;
+    const status = req.method === "POST" && (/executions|research-requests|visibility-runs|plan-batches|plan-requests|suggestions/.test(sub) || sub.endsWith("runs")) ? 202 : 200;
     if (idemKey) await idemFinish(`${auth.keyId}:${idemKey}`, status, result);
     return json(result, status, rlHeaders, requestId);
   } catch (e) {

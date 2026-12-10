@@ -113,7 +113,12 @@ async function discordApi<T = unknown>(path: string, body: unknown): Promise<T> 
 }
 
 async function discordFollowup(token: string, text: string) {
-  const res = await fetch(`https://discord.com/api/v10/webhooks/${process.env.DISCORD_APPLICATION_ID}/${token}/messages/@original`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text.slice(0, 1900) }) });
+  // The token comes from a signed interaction, but it is still placed in a
+  // URL path: accept only the characters Discord uses, so it can never
+  // point the request at another path.
+  if (!/^[A-Za-z0-9._-]{1,500}$/.test(token)) throw new Error("Unexpected Discord interaction token");
+  const appId = encodeURIComponent(process.env.DISCORD_APPLICATION_ID ?? "");
+  const res = await fetch(`https://discord.com/api/v10/webhooks/${appId}/${encodeURIComponent(token)}/messages/@original`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ content: text.slice(0, 1900) }) });
   if (!res.ok) throw new Error(`Discord answered ${res.status}`);
 }
 
@@ -189,6 +194,18 @@ export async function handleInbound(msg: Inbound): Promise<string | null> {
 // pass, a DKIM signature from the From domain, or SPF pass for an envelope
 // sender in the same domain. Postmark reports these in Authentication-Results
 // (and SpamAssassin's X-Spam-Tests); other providers add the same headers.
+// The address inside the last <...> of a header like `Name <a@b.c>`, or the
+// whole value when there is none. Written without a regex: the obvious
+// /.*<([^>]*)>.*/ backtracks quadratically on a long header full of "<",
+// and these headers come from whoever sent the mail. `allowEmpty` keeps
+// "<>" (a bounce's empty Return-Path) as "".
+export function angleAddress(value: string, allowEmpty = false) {
+  const open = value.lastIndexOf("<");
+  const close = open < 0 ? -1 : value.indexOf(">", open + 1);
+  if (close < 0 || (!allowEmpty && close === open + 1)) return value;
+  return value.slice(open + 1, close);
+}
+
 export function senderAuthenticated(from: string, headers: { Name: string; Value: string }[]) {
   const domain = from.split("@")[1]?.toLowerCase();
   if (!domain) return false;
@@ -201,7 +218,8 @@ export function senderAuthenticated(from: string, headers: { Name: string; Value
   }
   if (get("x-spam-tests").some((v) => /\bDKIM_VALID_AU\b/.test(v))) return true;
   const spfPass = get("received-spf").some((v) => /^\s*pass\b/i.test(v));
-  const envelope = get("return-path")[0]?.replace(/.*<([^>]*)>.*/, "$1").split("@")[1];
+  const rp = get("return-path")[0];
+  const envelope = rp === undefined ? undefined : angleAddress(rp, true).split("@")[1];
   return spfPass && aligned(envelope);
 }
 

@@ -37,7 +37,7 @@ export function groupOf(name: string): ToolGroup {
   if (/social|creator/.test(name)) return "social";
   if (/contact|person|leads|inbox|campaign/.test(name)) return "outreach";
   if (/content|destination|slideshow/.test(name)) return "content";
-  if (/answer|analytics|visibility_run|sources|keywords|search_quer|brand_competitors$/.test(name)) return "analytics";
+  if (/answer|analytics|visibility_run|sources|keywords|search_quer/.test(name) || name.endsWith("brand_competitors")) return "analytics";
   if (/action|research|opportunit|plan_batch|site_change/.test(name)) return "plan";
   if (/prompt|brand|competitor|topic/.test(name)) return "setup";
   return "core";

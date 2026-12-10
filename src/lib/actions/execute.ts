@@ -319,7 +319,7 @@ export async function verifyAction(actionId: string) {
       note = ok ? `${ctx.brand.name} now appears on ${url}` : `${ctx.brand.name} does not appear on ${url} yet`;
     } else {
       if (!url) throw new Error("No URL to check");
-      if (/github\.com\/.+\/pull\//.test(url)) {
+      if (isGitHubPullUrl(url)) {
         note = "Reported with a pull request link; the page will be checked once it is live at the target URL.";
         ok = false;
       } else {
@@ -377,3 +377,11 @@ async function queueRechecks(which: SQL, eventKinds: string[], every: number, un
   }
 }
 
+function isGitHubPullUrl(url: string) {
+  try {
+    const u = new URL(url);
+    return ["github.com", "www.github.com"].includes(u.hostname.toLowerCase()) && /^\/[^/]+\/[^/]+\/pull\//.test(u.pathname);
+  } catch {
+    return false;
+  }
+}

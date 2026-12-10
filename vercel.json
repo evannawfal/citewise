@@ -3,6 +3,11 @@
   "framework": "nextjs",
   "buildCommand": "npm run check-env; npm run migrate && npm run build",
   "regions": ["iad1"],
+  "git": {
+    "deploymentEnabled": {
+      "dependabot/**": false
+    }
+  },
   "schedules": {
     "worker-tick": {
       "schedule": "*/15 * * * *",

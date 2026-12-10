@@ -2,14 +2,25 @@ import { and, eq, gte, inArray, lt } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { normalizeUrl } from "@/lib/analyzer/urls";
 
-export type Measure = { before: { n: number; named: number }; after: { n: number; named: number }; doneUrlCites: number };
+export type Measure = { before: { n: number; named: number }; after: { n: number; named: number }; comparable: boolean; doneUrlCites: number };
 
-type Measurable = { id: string; promptIds: string[]; doneAt: Date | null; doneUrl: string | null };
+type Measurable = { id: string; promptIds: string[]; createdAt: Date; doneAt: Date | null; doneUrl: string | null };
 
 const WINDOW = 30 * 86_400_000;
+// Below this many answers on either side, a difference is mostly chance
+export const MIN_ANSWERS = 5;
 
-// Answers to an action's own prompts in the 30 days before it was done versus
-// everything after. One batch of queries serves any number of actions.
+// "Before" starts when the action was created, never earlier. An action exists
+// because its prompts scored badly in the scans that came before it, and a bad
+// stretch tends to be followed by a better one whether or not anything ships;
+// counting those scans would credit that rebound to the work.
+export function beforeStart(a: { createdAt: Date; doneAt: Date }) {
+  return Math.max(a.createdAt.getTime(), a.doneAt.getTime() - WINDOW);
+}
+
+// Answers to an action's own prompts between its creation and its completion
+// (30 days at most) versus the 90 days after. One batch of queries serves any
+// number of actions.
 export async function measureActions(projectId: string, actions: Measurable[]): Promise<Map<string, Measure>> {
   const out = new Map<string, Measure>();
   const todo = actions.filter((a) => a.doneAt && a.promptIds.length);
@@ -28,11 +39,11 @@ export async function measureActions(projectId: string, actions: Measurable[]): 
 
   const afterByAction = new Map<string, { id: string }[]>();
   for (const a of todo) {
-    const mine = rows.filter((r) => a.promptIds.includes(r.promptId) && r.observedAt && r.observedAt.getTime() >= a.doneAt!.getTime() - WINDOW && r.observedAt.getTime() < a.doneAt!.getTime() + WINDOW * 3);
+    const mine = rows.filter((r) => a.promptIds.includes(r.promptId) && r.observedAt && r.observedAt.getTime() >= beforeStart({ createdAt: a.createdAt, doneAt: a.doneAt! }) && r.observedAt.getTime() < a.doneAt!.getTime() + WINDOW * 3);
     const before = mine.filter((r) => r.observedAt! < a.doneAt!);
     const after = mine.filter((r) => r.observedAt! >= a.doneAt!);
     afterByAction.set(a.id, after);
-    out.set(a.id, { before: { n: before.length, named: before.filter((r) => named.has(r.id)).length }, after: { n: after.length, named: after.filter((r) => named.has(r.id)).length }, doneUrlCites: 0 });
+    out.set(a.id, { before: { n: before.length, named: before.filter((r) => named.has(r.id)).length }, after: { n: after.length, named: after.filter((r) => named.has(r.id)).length }, comparable: before.length >= MIN_ANSWERS && after.length >= MIN_ANSWERS, doneUrlCites: 0 });
   }
 
   const withUrl = todo.filter((a) => a.doneUrl && afterByAction.get(a.id)!.length);

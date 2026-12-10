@@ -130,7 +130,7 @@ export default async function Billing({ params, searchParams }: { params: Promis
       <div className="mt-4 grid xl:grid-cols-2 gap-4 items-start">
         <Panel title="Plan" meta={live ? "Changes go through Stripe Checkout" : "Billing not connected: sets limits only"}>
           <p className="text-[13px] text-ink-2 mb-3">
-            {plan.promptCap} prompts, {CADENCE_LABEL[plan.cadence].toLowerCase()}, about <span className="tnum text-ink">{answersPerMonth({ promptCap: plan.promptCap, cadence: plan.cadence, platformCount: 6 }).toLocaleString()}</span> answers a month on six engines{plan.claudeAddon ? " plus Claude" : ""}, {plan.monthlyCredits.toLocaleString()} credits. US${q.monthly + q.claudeMonthly} a month.
+            {plan.promptCap} prompts, {CADENCE_LABEL[plan.cadence].toLowerCase()}, about <span className="tnum text-ink">{answersPerMonth({ promptCap: plan.promptCap, cadence: plan.cadence, platformCount: 6 }).toLocaleString()}</span> answers a month on six engines{plan.claudeAddon ? " plus Claude" : ""}, {plan.monthlyCredits.toLocaleString()} credits. US${q.monthly} a month.
           </p>
           <form action={live ? billingCheckout.bind(null, projectId) : planSettingsAction.bind(null, projectId)} className="grid grid-cols-2 gap-3">
             <Field label="Tracked prompts" hint="50 to 1,000">

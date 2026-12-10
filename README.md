@@ -34,7 +34,7 @@ Production runs at https://citewise.evannawfal.com on the Vercel Hobby plan, at 
 - **Database:** Neon Postgres from the Vercel Marketplace. Migrations run at build time (`npm run migrate`).
 - **Background work:** there's no always-on worker. Queuing a job calls `/api/worker/drain`, which drains the Postgres queue for up to about 4.5 minutes and hands off if more is left. A lease keeps one drain running at a time. A Vercel Schedule calls `/api/worker/tick` every 15 minutes to start scans that are due and pick up anything missed. A drain only waits for jobs due within a minute, so it stays alive for the 20-second polls of a scan started by hand, while the slower polls of a scheduled scan's DataForSEO tasks are left for the next tick.
 - **Access:** a site password (`SITE_PASSWORD`) gates every page. `/api/v1` and `/api/mcp` keep their own API-key auth, and the worker routes need `WORKER_SECRET` or `CRON_SECRET`.
-- **Team mode:** with `TEAM_WORKSPACE=1`, everyone who signs in joins one shared workspace, and `ALLOW_EMAIL_SIGNIN=1` lets them sign in with their email.
+- **Team mode:** with `TEAM_WORKSPACE=1`, everyone who signs in joins one shared workspace, and `ALLOW_EMAIL_SIGNIN=1` lets them sign in with their email. Email sign-in asks for no proof of the address, so in production it only turns on when `SITE_PASSWORD` is also set.
 
 Deploy with `vercel deploy --prod`. Production variables live in the Vercel project (`vercel env ls production`).
 

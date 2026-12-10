@@ -14,15 +14,41 @@ function v4Private(ip: string) {
   return a === 0 || a === 10 || a === 127 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19)) || a >= 224;
 }
 
+// The eight 16-bit groups of an IPv6 address. One address has many spellings
+// ("::ffff:127.0.0.1" is also "::ffff:7f00:1"), so ranges are checked on the
+// numbers, never on the text.
+function v6Groups(ip: string): number[] | null {
+  let x = ip.toLowerCase().split("%")[0];
+  const tail = /^(.*:)(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(x);
+  if (tail) {
+    const [a, b, c, d] = tail.slice(2).map(Number);
+    x = `${tail[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`;
+  }
+  const halves = x.split("::");
+  if (halves.length > 2) return null;
+  const part = (h: string) => (h ? h.split(":").map((g) => parseInt(g, 16)) : []);
+  const head = part(halves[0]);
+  const rest = halves.length === 2 ? part(halves[1]) : [];
+  const gap = 8 - head.length - rest.length;
+  if (halves.length === 1 ? gap !== 0 : gap < 1) return null;
+  const g = [...head, ...Array<number>(halves.length === 2 ? gap : 0).fill(0), ...rest];
+  return g.every((n) => Number.isInteger(n) && n >= 0 && n <= 0xffff) ? g : null;
+}
+
+const v4From = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+
 export function isPrivateAddress(ip: string): boolean {
   const kind = net.isIP(ip);
   if (kind === 4) return v4Private(ip);
   if (kind === 6) {
-    const x = ip.toLowerCase();
-    if (x === "::" || x === "::1") return true;
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(x);
-    if (mapped) return v4Private(mapped[1]);
-    return /^(fc|fd|fe8|fe9|fea|feb|ff)/.test(x) || x.startsWith("64:ff9b:") || x.startsWith("2001:db8");
+    const g = v6Groups(ip);
+    if (!g) return true;
+    // IPv4 carried inside IPv6: "::a.b.c.d" (which covers :: and ::1) and "::ffff:a.b.c.d"
+    if (g.slice(0, 5).every((n) => n === 0) && (g[5] === 0 || g[5] === 0xffff)) return v4Private(v4From(g[6], g[7]));
+    // 6to4 routes to the IPv4 address in its second and third groups
+    if (g[0] === 0x2002) return v4Private(v4From(g[1], g[2]));
+    // NAT64, unique local, link local, multicast, documentation
+    return (g[0] === 0x64 && g[1] === 0xff9b) || (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xff00) === 0xff00 || (g[0] === 0x2001 && g[1] === 0xdb8);
   }
   return true;
 }

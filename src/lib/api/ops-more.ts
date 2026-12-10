@@ -9,7 +9,7 @@ import { listAnswers } from "@/lib/data/answers";
 import * as ex from "@/lib/actions/execute";
 import * as opp from "@/lib/content/opportunities";
 import * as dlv from "@/lib/content/delivery";
-import { ApiError, project, ownAction, page, Range, Paging, type Ctx, type Op } from "./common";
+import { ApiError, project, ownAction, page, Range, Paging, Flag, type Ctx, type Op } from "./common";
 
 const CATEGORY = z.enum(["action_required", "error", "status_update", "insight", "completion"]);
 const CHANNEL = z.enum(["chat", "email", "slack", "discord", "telegram", "whatsapp"]);
@@ -83,7 +83,7 @@ export const MORE_OPS: Op[] = [
     method: "GET",
     path: "/search-console/queries",
     description: "Google Search Console queries for the last 28 days with clicks, impressions, CTR, position and the tracked prompt each matches.",
-    input: z.object({ questionsOnly: z.coerce.boolean().optional(), ...Paging }),
+    input: z.object({ questionsOnly: Flag.optional(), ...Paging }),
     run: async (ctx, i) => {
       const { topQueries } = await import("@/lib/gsc");
       const rows = await topQueries((await project(ctx)).id, { questionsOnly: i.questionsOnly as boolean, limit: 2000 });
@@ -583,7 +583,7 @@ export const MORE_OPS: Op[] = [
     path: "/content/{contentId}/destinations/{destinationId}",
     description: "Cancel a scheduled delivery. With an open pull request, send withdraw=true to close it.",
     write: true,
-    input: z.object({ contentId: z.string(), destinationId: z.string(), withdraw: z.coerce.boolean().optional() }),
+    input: z.object({ contentId: z.string(), destinationId: z.string(), withdraw: Flag.optional() }),
     run: async (ctx, i) => {
       const { p, c } = await ownContent(ctx, i.contentId as string);
       try {
@@ -792,7 +792,7 @@ export const MORE_OPS: Op[] = [
     path: "/pricing",
     description: "Plans and prices: prompt capacity, cadences, engines, credit packs and what each credit buys. No key needed.",
     public: true,
-    input: z.object({ prompts: z.coerce.number().optional(), cadence: z.enum(["weekly", "every_other_day", "daily"]).optional(), credits: z.coerce.number().optional(), claude: z.coerce.boolean().optional() }),
+    input: z.object({ prompts: z.coerce.number().optional(), cadence: z.enum(["weekly", "every_other_day", "daily"]).optional(), credits: z.coerce.number().optional(), claude: Flag.optional() }),
     run: async (_ctx, i) => {
       const { quote, CREDIT_COST_NOTES, TOPUP_PACKS, CADENCE_LABEL, answersPerMonth } = await import("@/lib/plans");
       const q = { promptCap: (i.prompts as number) ?? 400, cadence: (i.cadence as "weekly") ?? "every_other_day", platformCount: 6, credits: (i.credits as number) ?? 2000, claude: !!i.claude };
@@ -806,7 +806,7 @@ export const MORE_OPS: Op[] = [
         creditCosts: CREDIT_COST_NOTES,
         topups: TOPUP_PACKS,
         trial: { days: 14 },
-        quote: { ...q, answersPerMonth: answersPerMonth(q), monthlyUsd: pr.monthly + pr.claudeMonthly },
+        quote: { ...q, answersPerMonth: answersPerMonth(q), monthlyUsd: pr.monthly },
       };
     },
   },

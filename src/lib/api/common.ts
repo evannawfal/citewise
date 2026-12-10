@@ -37,6 +37,10 @@ export const page = <T,>(items: T[], limit = 100, cursor?: string) => {
 };
 
 export const Range = z.coerce.number().refine((n) => [7, 30, 90].includes(n), "rangeDays must be 7, 30 or 90").default(30);
+// A yes/no input that may arrive as a query string. Coercing with Boolean()
+// would read the text "false" as true.
+export const Flag = z.preprocess((v) => (v === "true" || v === "1" ? true : v === "false" || v === "0" ? false : v), z.boolean());
+
 export const Paging = { limit: z.coerce.number().int().min(1).max(100).default(100), cursor: z.string().optional() };
 
 

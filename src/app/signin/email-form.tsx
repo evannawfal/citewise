@@ -26,7 +26,7 @@ export function EmailSignIn({ showDivider, gated = false, next }: { showDivider:
         Continue with email
       </SubmitButton>
       <p className="text-[12px] text-ink-3">
-        {gated ? "Your email labels your work for the team. The site password protects this workspace." : "Development sign-in: no password, no email is sent. Turned off in production unless ALLOW_EMAIL_SIGNIN=1."}
+        {gated ? "Your email labels your work for the team. The site password protects this workspace." : "Development sign-in: no password, no email is sent. In production it needs ALLOW_EMAIL_SIGNIN=1 and a site password."}
       </p>
     </form>
   );

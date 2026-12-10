@@ -10,7 +10,10 @@ export const SESSION_COOKIE = "cw_session";
 const SESSION_DAYS = 30;
 
 export const googleConfigured = () => !!(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
-export const emailSignInAllowed = () => process.env.NODE_ENV !== "production" || process.env.ALLOW_EMAIL_SIGNIN === "1";
+// Email sign-in takes an address on trust, with no proof the visitor owns it.
+// In production that is only safe behind the site password, where everyone
+// who can reach the form is already a trusted teammate.
+export const emailSignInAllowed = () => process.env.NODE_ENV !== "production" || (process.env.ALLOW_EMAIL_SIGNIN === "1" && !!process.env.SITE_PASSWORD);
 
 export async function findOrCreateUser(email: string, name?: string | null) {
   const db = await getDb();

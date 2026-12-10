@@ -76,3 +76,43 @@ describe("repetitions", () => {
     expect(repsFor("use_case", 3)).toBe(1);
   });
 });
+
+describe("known-issue patches", () => {
+  it("treats every spelling of a private IPv4 inside IPv6 as private", () => {
+    for (const ip of ["::ffff:7f00:1", "::ffff:a9fe:a9fe", "::7f00:1", "0:0:0:0:0:ffff:c0a8:101", "2002:7f00:1::", "2002:a00:1::1", "fe80::1%eth0", "::"]) expect(isPrivateAddress(ip), ip).toBe(true);
+    for (const ip of ["::ffff:808:808", "2002:808:808::", "2606:4700:4700::1111", "2001:4860:4860::8888"]) expect(isPrivateAddress(ip), ip).toBe(false);
+    expect(() => assertPublicUrl("http://[::ffff:127.0.0.1]/")).toThrow();
+    expect(() => assertPublicUrl("http://[::ffff:a9fe:a9fe]/latest/meta-data")).toThrow();
+  });
+
+  it("never quotes a lower price for more answers, and counts the Claude add-on once", async () => {
+    const { quote } = await import("@/lib/plans");
+    let last = 0;
+    for (let promptCap = 10; promptCap <= 3000; promptCap += 10) {
+      const q = quote({ promptCap, cadence: "daily", platformCount: 6, credits: 1000, claude: false });
+      expect(q.monthly, `${promptCap} prompts`).toBeGreaterThanOrEqual(last);
+      last = q.monthly;
+    }
+    const base = { promptCap: 50, cadence: "daily" as const, platformCount: 6, credits: 1000 };
+    const off = quote({ ...base, claude: false });
+    const on = quote({ ...base, claude: true });
+    expect(Math.abs(on.monthly - off.monthly - on.claudeMonthly)).toBeLessThanOrEqual(1);
+  });
+
+  it("starts the before window at the action's creation, not earlier", async () => {
+    const { beforeStart } = await import("@/lib/actions/measure");
+    const day = 86_400_000;
+    const done = new Date("2026-06-30T00:00:00Z");
+    expect(beforeStart({ createdAt: new Date(done.getTime() - 5 * day), doneAt: done })).toBe(done.getTime() - 5 * day);
+    expect(beforeStart({ createdAt: new Date(done.getTime() - 80 * day), doneAt: done })).toBe(done.getTime() - 30 * day);
+  });
+
+  it("reads the text false as false in API flags", async () => {
+    const { Flag } = await import("@/lib/api/common");
+    expect(Flag.parse("false")).toBe(false);
+    expect(Flag.parse("0")).toBe(false);
+    expect(Flag.parse("true")).toBe(true);
+    expect(Flag.parse(true)).toBe(true);
+    expect(() => Flag.parse("maybe")).toThrow();
+  });
+});

@@ -124,9 +124,9 @@ export default async function Plan({ params, searchParams }: { params: Promise<{
                       </Link>
                       <p className="text-[12px] text-ink-2 mt-0.5 line-clamp-2">{a.why}</p>
                       {asked && <p className="text-[12px] text-ink-3 mt-0.5 line-clamp-1">Buyer question: {asked}</p>}
-                      {m && m.before.n > 0 && m.after.n > 0 && (
+                      {m && m.after.n > 0 && (
                         <p className="text-[12px] text-ink-2 mt-0.5 tnum">
-                          Named in {m.before.named} of {m.before.n} answers before, {m.after.named} of {m.after.n} after
+                          {m.comparable ? `Named in ${m.before.named} of ${m.before.n} answers before, ${m.after.named} of ${m.after.n} after` : "Too few answers yet to compare before and after"}
                         </p>
                       )}
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">

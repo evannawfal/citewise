@@ -80,15 +80,33 @@ export function answersPerMonth(p: { promptCap: number; cadence: Cadence; platfo
   return Math.round(p.promptCap * p.platformCount * scans);
 }
 
-// A transparent quote. Price per tracked answer falls with volume; the
-// constants are ours, set to land near the market's published tiers.
+// Each band's rate applies only to the answers inside it, so a bigger plan
+// never costs less than a smaller one.
+const ANSWER_BANDS: [upTo: number, usdPerAnswer: number][] = [
+  [2000, 0.025],
+  [40000, 0.0055],
+  [Infinity, 0.0045],
+];
+
+function answersPrice(answers: number) {
+  let usd = 0;
+  let from = 0;
+  for (const [upTo, rate] of ANSWER_BANDS) {
+    if (answers <= from) break;
+    usd += (Math.min(answers, upTo) - from) * rate;
+    from = upTo;
+  }
+  return usd;
+}
+
+// A transparent quote. `monthly` is the whole price, Claude add-on included;
+// `claudeMonthly` is the part of it the add-on accounts for.
 export function quote(p: { promptCap: number; cadence: Cadence; platformCount: number; credits: number; claude: boolean }) {
   const answers = answersPerMonth(p);
   const base = 99;
-  const perAnswer = answers <= 2000 ? 0.025 : answers <= 40000 ? 0.0055 : 0.0045;
   const creditPrice = Math.max(0, (p.credits - 1000) / 1000) * 20;
   const claudePerAnswer = 0.022;
   const claudeAnswers = p.claude ? Math.round(answers / Math.max(1, p.platformCount)) : 0;
-  const monthly = Math.round(base + answers * perAnswer + creditPrice + claudeAnswers * claudePerAnswer);
+  const monthly = Math.round(base + answersPrice(answers) + creditPrice + claudeAnswers * claudePerAnswer);
   return { answers, monthly, claudeMonthly: Math.round(claudeAnswers * claudePerAnswer) };
 }

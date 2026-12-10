@@ -199,7 +199,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
             <Panel title="Measured after it shipped" meta={`Done ${fmtDate(a.doneAt)}`}>
               <div className="grid sm:grid-cols-3 gap-4 text-[13px]">
                 <div>
-                  <p className="text-[12px] text-ink-3">Named before (30 days)</p>
+                  <p className="text-[12px] text-ink-3">Named before it shipped</p>
                   <p className="mt-1 tnum">
                     {fmtPct(measure.before.n ? (measure.before.named / measure.before.n) * 100 : null)} <span className="font-mono text-[12px] text-ink-3">{measure.before.named}/{measure.before.n}</span>
                   </p>
@@ -221,7 +221,8 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                   {scan === "manual" ? "Scans run by hand for this project; run one to get a result." : scan === "due" ? "The next scan is due now." : `The next scan is due ${fmtDate(scan, true)}.`}
                 </p>
               )}
-              <p className="mt-3 text-[12px] text-ink-3">Same prompts on the same engines. A change after shipping is an observation, not proof the work caused it; answers vary from call to call.</p>
+              {measure.after.n > 0 && !measure.comparable && <p className="mt-3 text-[13px] text-ink-2">Too few answers on one side to compare yet. A difference this small is mostly chance.</p>}
+              <p className="mt-3 text-[12px] text-ink-3">Same prompts on the same engines. &quot;Before&quot; counts only answers collected after this work was suggested, so the scans that flagged it do not make the result look better. A change after shipping is an observation, not proof the work caused it; answers vary from call to call.</p>
             </Panel>
           )}
         </div>

@@ -21,7 +21,7 @@ import { TeamError } from "@/lib/team";
 import { OutreachError } from "@/lib/outreach/campaigns";
 import { ChatError } from "@/lib/chat/agent";
 
-import { ApiError, project, ownAction, page, Range, Paging, type Op } from "./common";
+import { ApiError, project, ownAction, page, Range, Paging, Flag, type Op } from "./common";
 import { MORE_OPS } from "./ops-more";
 export { ApiError, type ApiAuth, type Ctx, type Op } from "./common";
 
@@ -363,7 +363,7 @@ const CORE_OPS: Op[] = [
     method: "GET",
     path: "/actions",
     description: "The Plan: ranked actions (new_page, page_edit, technical, outreach, community), highest priority first, with countsByStatus.",
-    input: z.object({ status: z.string().optional(), kind: z.string().optional(), includeSuperseded: z.coerce.boolean().optional(), ...Paging }),
+    input: z.object({ status: z.string().optional(), kind: z.string().optional(), includeSuperseded: Flag.optional(), ...Paging }),
     run: async (ctx, i) => {
       const db = await getDb();
       const all = await db.select().from(s.actions).where(eq(s.actions.projectId, (await project(ctx)).id)).orderBy(s.actions.rank);

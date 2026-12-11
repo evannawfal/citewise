@@ -21,9 +21,10 @@ before users see a change: run `npm run lint`, `npm run typecheck` and
 `npm test` before pushing.
 
 `main` is protected: nobody can push to it directly, admins included. Push
-a branch and open a pull request. It can be merged, with no approval
-needed, once the CI, Secrets and CodeQL checks pass. A push to `main` that
-GitHub rejects is this rule working; open a pull request instead.
+a branch and open a pull request. CI, Secrets and CodeQL run on every pull
+request. GitHub lets you merge even when they fail, so check they are green
+before you merge. No approval is needed. A push to `main` that GitHub
+rejects is this rule working; open a pull request instead.
 
 ### Layout
 

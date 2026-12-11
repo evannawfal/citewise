@@ -66,9 +66,10 @@ A GitHub ruleset, "Protect main" (Settings → Rules → Rulesets), applies to
 `main`:
 
 - Every change goes through a pull request. No approval is needed.
-- A pull request can only be merged once these checks pass: `check` (CI),
-  `gitleaks` (Secrets), `analyze (javascript-typescript)` and
-  `analyze (actions)` (CodeQL).
+- The checks `check` (CI), `gitleaks` (Secrets),
+  `analyze (javascript-typescript)` and `analyze (actions)` (CodeQL) run on
+  every pull request, but a failing check does not block the merge. Look
+  at them before merging.
 - `main` cannot be deleted.
 - Nobody can bypass it, admins included.
 
@@ -141,8 +142,9 @@ See `.env.example` for what each variable does.
 
 ### 5. GitHub (needs repo admin)
 
-- [x] Branch protection on `main`: require a pull request and require the
-      CI checks to pass (see [Branch protection](#branch-protection)).
+- [x] Branch protection on `main`: require a pull request (see
+      [Branch protection](#branch-protection)). Passing checks are not
+      required to merge.
 - [ ] Turn on secret scanning with push protection, and Dependabot.
 
 ## Release flow once set up

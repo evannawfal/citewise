@@ -60,6 +60,18 @@ job with its own variables.
    are in [migrations.md](migrations.md).
 5. `next build`
 
+### Branch protection
+
+A GitHub ruleset, "Protect main" (Settings → Rules → Rulesets), applies to
+`main`:
+
+- Every change goes through a pull request. No approval is needed.
+- A pull request can only be merged once these checks pass: `check` (CI),
+  `gitleaks` (Secrets), `analyze (javascript-typescript)` and
+  `analyze (actions)` (CodeQL).
+- `main` cannot be deleted.
+- Nobody can bypass it, admins included.
+
 CI needs no secrets. It does not deploy; Vercel does.
 
 ## Setting up staging: checklist for the Vercel account owner
@@ -87,8 +99,10 @@ its migrations run. Never set it while Preview shares production's database.
 
 ### 2. Vercel project
 
-- [ ] Optional: under Settings → Git, make production deploys wait for the
-      `CI / check` status, so a commit that fails CI never reaches production.
+- [ ] Under Settings → Build and Deployment → Deployment Checks, add the
+      GitHub checks `check`, `gitleaks`, `analyze (javascript-typescript)`
+      and `analyze (actions)`. Vercel then builds each production deploy but
+      only puts it live once they pass.
 - [ ] Create a `staging` branch and assign it a domain, e.g.
       `staging.citewise.evannawfal.com`.
 - [ ] Turn on Deployment Protection for Preview deploys (or set
@@ -127,8 +141,8 @@ See `.env.example` for what each variable does.
 
 ### 5. GitHub (needs repo admin)
 
-- [ ] Branch protection on `main`: require a pull request and require the
-      `CI / check` status to pass.
+- [x] Branch protection on `main`: require a pull request and require the
+      CI checks to pass (see [Branch protection](#branch-protection)).
 - [ ] Turn on secret scanning with push protection, and Dependabot.
 
 ## Release flow once set up

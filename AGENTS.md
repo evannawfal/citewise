@@ -20,6 +20,11 @@ no staging environment. CI (`.github/workflows/ci.yml`) is the only check
 before users see a change: run `npm run lint`, `npm run typecheck` and
 `npm test` before pushing.
 
+`main` is protected: nobody can push to it directly, admins included. Push
+a branch and open a pull request. It can be merged, with no approval
+needed, once the CI, Secrets and CodeQL checks pass. A push to `main` that
+GitHub rejects is this rule working; open a pull request instead.
+
 ### Layout
 
 - `src/app/`: routes. Pages under `p/[projectId]/`, HTTP APIs under `api/`.

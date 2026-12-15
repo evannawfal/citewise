@@ -37,6 +37,7 @@ export default async function Workflows({ params, searchParams }: { params: Prom
       <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_380px] gap-4 items-start">
         <Panel title="Your workflows" pad={false}>
           {wfs.length ? (
+            <div className="overflow-x-auto">
             <table className="data-table">
               <thead>
                 <tr>
@@ -69,8 +70,9 @@ export default async function Workflows({ params, searchParams }: { params: Prom
                 })}
               </tbody>
             </table>
+            </div>
           ) : (
-            <Empty title="No workflows yet" body="Start from a recipe on the right, or describe what you want and Citewise builds it." />
+            <Empty title="No workflows yet" body="Start from a recipe on the right, or describe what you want and Vayl builds it." />
           )}
         </Panel>
 
@@ -87,7 +89,7 @@ export default async function Workflows({ params, searchParams }: { params: Prom
                       <li key={q}>{q}</li>
                     ))}
                   </ul>
-                  <textarea name="answers" rows={3} required className="w-full rounded-[6px] border border-line-strong bg-card px-2.5 py-2 text-[13px]" placeholder="Your answers" />
+                  <textarea name="answers" rows={3} required className="w-full rounded-[3px] border border-line-strong bg-card px-2.5 py-2 text-[13px]" placeholder="Your answers" />
                 </div>
               )}
               <div className="flex justify-end">

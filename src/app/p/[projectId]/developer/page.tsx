@@ -31,10 +31,10 @@ export default async function Developer({ params, searchParams }: { params: Prom
   const keys = await db.select().from(s.apiKeys).where(and(eq(s.apiKeys.workspaceId, session.workspaceId), isNull(s.apiKeys.revokedAt))).orderBy(desc(s.apiKeys.createdAt));
   const mcp = appUrl("/api/mcp");
   const api = appUrl("/api/v1");
-  const guide = `Citewise tracks how AI assistants (ChatGPT, Gemini, Google AI Overviews and others) answer buyer questions about ${project.name} (${project.domain}), and turns the gaps into ranked work.
+  const guide = `Vayl tracks how AI assistants (ChatGPT, Gemini, Google AI Overviews and others) answer buyer questions about ${project.name} (${project.domain}), and turns the gaps into ranked work.
 - MCP server: ${mcp}. REST: ${api}. OpenAPI: ${appUrl("/api/v1/openapi.json")}.
 - Start with get_analytics_overview, then list_actions for the plan. Every rate has num and den; failed calls are excluded, not absences.
-- To do a plan item: get_action (it includes agentPrompt), do the work, then complete_action with the URL. Citewise checks it.
+- To do a plan item: get_action (it includes agentPrompt), do the work, then complete_action with the URL. Vayl checks it.
 - To write a page yourself: claim_opportunity, get_opportunity_brief, write it, create_content. Nothing is published without a person.
 - Tools that spend credits say so in their description. Ask before spending more than 50.`;
   const playgroundOps = OPS.filter((o) => !o.public && !o.sessionOnly).map((o) => ({ name: o.name, method: o.method, path: o.path, description: o.description, write: !!o.write, cost: o.cost, example: example(o.input) }));
@@ -43,7 +43,7 @@ export default async function Developer({ params, searchParams }: { params: Prom
   return (
     <>
       <Flash sp={sp} />
-      <PageHeader title="Developer" sub={`Run Citewise from your own agent: Claude, ChatGPT, Claude Code, Cursor or any MCP client. ${OPS.length} operations, the same over REST and MCP.`} />
+      <PageHeader title="Developer" sub={`Run Vayl from your own agent: Claude, ChatGPT, Claude Code, Cursor or any MCP client. ${OPS.length} operations, the same over REST and MCP.`} />
       {sp.newKey && (
         <div className="mb-4">
           <Notice tone="warn">
@@ -70,12 +70,12 @@ export default async function Developer({ params, searchParams }: { params: Prom
             </div>
             <div className="grid gap-1">
               <p className="font-medium">Claude Code</p>
-              <Pre>{`claude mcp add --transport http citewise ${mcp}`}</Pre>
+              <Pre>{`claude mcp add --transport http vayl ${mcp}`}</Pre>
               <p className="text-[12px] text-ink-3">Signs in through the browser. Or add --header &quot;Authorization: Bearer sk_...&quot; with a key.</p>
             </div>
             <div className="grid gap-1">
               <p className="font-medium">Cursor and other MCP clients</p>
-              <Pre>{JSON.stringify({ mcpServers: { citewise: { url: mcp, headers: { Authorization: "Bearer YOUR_KEY", "X-Citewise-Project": projectId } } } }, null, 2)}</Pre>
+              <Pre>{JSON.stringify({ mcpServers: { vayl: { url: mcp, headers: { Authorization: "Bearer YOUR_KEY", "X-Vayl-Project": projectId } } } }, null, 2)}</Pre>
             </div>
             <div className="grid gap-1">
               <p className="font-medium">An agent without an account</p>
@@ -115,7 +115,7 @@ export default async function Developer({ params, searchParams }: { params: Prom
         <Panel title="Operating guide" meta="Paste into AGENTS.md, CLAUDE.md or a system prompt" className="xl:col-span-2" actions={<CopyButton text={guide} size="sm" label="Copy guide" />}>
           <Pre>{guide}</Pre>
           <p className="mt-2 text-[12px] text-ink-3">
-            REST base URL {api}. Send <code className="font-mono">X-Citewise-Project</code> to pick a project, <code className="font-mono">Idempotency-Key</code> on writes you may retry. Errors have a stable code and a requestId; 402 means credits or the plan, 429 means slow down.
+            REST base URL {api}. Send <code className="font-mono">X-Vayl-Project</code> to pick a project, <code className="font-mono">Idempotency-Key</code> on writes you may retry. Errors have a stable code and a requestId; 402 means credits or the plan, 429 means slow down.
           </p>
         </Panel>
 

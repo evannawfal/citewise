@@ -178,11 +178,11 @@ export async function schedule() {
 // ---------------------------------------------------------------------------
 // Long-running mode (local, or any always-on host)
 // ---------------------------------------------------------------------------
-const g = globalThis as unknown as { __citewiseWorker?: boolean };
+const g = globalThis as unknown as { __vaylWorker?: boolean };
 
 export async function startWorker(opts: { label: string }) {
-  if (g.__citewiseWorker) return;
-  g.__citewiseWorker = true;
+  if (g.__vaylWorker) return;
+  g.__vaylWorker = true;
   await getDb();
   // In a single process every running job was ours, so all can be requeued
   if (process.env.DATABASE_URL) await recoverStale();

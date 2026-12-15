@@ -35,9 +35,9 @@ async function handleOne(msg: RpcReq, auth: NonNullable<Awaited<ReturnType<typeo
       return rpc(msg.id, {
         protocolVersion: PROTOCOL,
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "citewise", version: "1.0.0" },
+        serverInfo: { name: "vayl", version: "1.0.0" },
         instructions:
-          "Citewise tracks how AI assistants answer buyer questions about a brand. Read get_analytics_overview first, then list_actions for the ranked plan. Every number has a numerator and denominator; failed calls are excluded, not counted as absences. Use get_action for agentPrompt instructions, then complete_action when the work is done.",
+          "Vayl tracks how AI assistants answer buyer questions about a brand. Read get_analytics_overview first, then list_actions for the ranked plan. Every number has a numerator and denominator; failed calls are excluded, not counted as absences. Use get_action for agentPrompt instructions, then complete_action when the work is done.",
       });
     case "ping":
       return rpc(msg.id, {});
@@ -61,7 +61,7 @@ async function handleOne(msg: RpcReq, auth: NonNullable<Awaited<ReturnType<typeo
       const op = OPS.find((o) => o.name === name && !o.sessionOnly && !o.public);
       if (!op) return rpcErr(msg.id, -32602, `Unknown tool ${name}`);
       const args = { ...((msg.params?.arguments as Record<string, unknown>) ?? {}) };
-      // A projectId argument wins over the connection's X-Citewise-Project
+      // A projectId argument wins over the connection's X-Vayl-Project
       const callProject = typeof args.projectId === "string" && !("projectId" in op.input.shape) ? (args.projectId as string) : projectHeader;
       if (!("projectId" in op.input.shape)) delete args.projectId;
       const rl = await rateLimit(auth.keyId, !!op.write);
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
   if (!auth)
     return NextResponse.json(rpcErr(null, -32001, "Sign in (OAuth) or send Authorization: Bearer sk_..."), {
       status: 401,
-      headers: { "www-authenticate": `Bearer realm="citewise", resource_metadata="${appUrl("/.well-known/oauth-protected-resource")}"` },
+      headers: { "www-authenticate": `Bearer realm="vayl", resource_metadata="${appUrl("/.well-known/oauth-protected-resource")}"` },
     });
   let body: RpcReq | RpcReq[];
   try {
@@ -96,7 +96,7 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json(rpcErr(null, -32700, "Parse error"), { status: 400 });
   }
-  const project = req.headers.get("x-citewise-project");
+  const project = req.headers.get("x-vayl-project");
   if (Array.isArray(body)) {
     const out = (await Promise.all(body.map((m) => handleOne(m, auth, project)))).filter(Boolean);
     return out.length ? NextResponse.json(out) : new NextResponse(null, { status: 202 });

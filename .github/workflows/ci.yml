@@ -53,7 +53,7 @@ jobs:
       - name: Migrations apply cleanly
         run: npm run migrate
         env:
-          DATABASE_URL: postgres://postgres:postgres@localhost:5432/citewise
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/vayl
 
       - name: Build
         run: npm run build
@@ -63,7 +63,7 @@ jobs:
         image: postgres:17
         env:
           POSTGRES_PASSWORD: postgres
-          POSTGRES_DB: citewise
+          POSTGRES_DB: vayl
         ports:
           - 5432:5432
         options: >-

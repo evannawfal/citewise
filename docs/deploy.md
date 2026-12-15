@@ -1,6 +1,6 @@
-# Deploying Citewise
+# Deploying Vayl
 
-How code gets from this repo to https://citewise.evannawfal.com, where the
+How code gets from this repo to https://tryvayl.com, where the
 secrets live, and the steps to add a staging environment.
 
 ## How it works today
@@ -16,6 +16,24 @@ secrets live, and the steps to add a staging environment.
   `DATABASE_URL` that build is given.
 - **Background work:** a Vercel Schedule calls `/api/worker/tick` every 15
   minutes. Vercel runs schedules on production deployments only.
+
+## The domain and who gets in
+
+- `tryvayl.com` serves the public site and the app. `next.config.ts` sends
+  page requests for `citewise.evannawfal.com` there, so keep both domains on
+  the Vercel project. `/api/` paths on the old address are not redirected,
+  because webhook senders and API clients do not all follow one.
+- `APP_URL` must be `https://tryvayl.com` in Production. Links in emails,
+  OAuth redirects and webhook addresses are built from it.
+- `ACCESS_ADMINS` lists the emails, separated by commas, that can approve
+  requests at `/admin/access`. While it is empty nobody can approve anyone.
+  With email configured, admins are told about each new request.
+- Approved people sign in with Google, so `AUTH_GOOGLE_ID` and
+  `AUTH_GOOGLE_SECRET` must be set. The OAuth client needs these redirect
+  URIs: `https://tryvayl.com/api/auth/google/callback` (sign-in) and
+  `https://tryvayl.com/api/google/callback` (Search Console and Gmail).
+- `SITE_PASSWORD` is the team password. With it, the team can use email
+  sign-in and the shared workspace. Outsiders never need it.
 
 ## Where the secrets live
 
@@ -35,7 +53,7 @@ repo does not grant it.
 
 | Environment | Made by | URL |
 |---|---|---|
-| **Production** | a deploy to the production branch, or `vercel deploy --prod` | citewise.evannawfal.com |
+| **Production** | a deploy to the production branch, or `vercel deploy --prod` | tryvayl.com |
 | **Preview** | every push to another branch or pull request | a unique `*.vercel.app` URL per deploy |
 | **Development** | `vercel dev` / `vercel env pull` on a laptop | localhost |
 
@@ -105,7 +123,7 @@ its migrations run. Never set it while Preview shares production's database.
       and `analyze (actions)`. Vercel then builds each production deploy but
       only puts it live once they pass.
 - [ ] Create a `staging` branch and assign it a domain, e.g.
-      `staging.citewise.evannawfal.com`.
+      `staging.tryvayl.com`.
 - [ ] Turn on Deployment Protection for Preview deploys (or set
       `SITE_PASSWORD` for Preview).
 - [ ] Consider Vercel Pro: Hobby is for non-commercial use, and the app takes

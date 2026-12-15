@@ -80,7 +80,7 @@ export function Nav({ projectId, counts }: { projectId: string; counts: Record<s
                   <Link
                     href={href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center h-[30px] px-2 rounded-[5px] text-[13px] transition-colors duration-150 ${active ? "text-ink font-medium" : "text-ink-2 hover:bg-[#e6e6e0] hover:text-ink"}`}
+                    className={`flex items-center h-[30px] px-2 rounded-[3px] text-[13px] transition-colors duration-150 ${active ? "text-ink font-medium" : "text-ink-2 hover:bg-sunken hover:text-ink"}`}
                   >
                     <span className="truncate">
                       <span className={active ? "hl" : undefined}>{it.label}</span>
@@ -108,7 +108,7 @@ export function MobileNav({ projectId }: { projectId: string }) {
           const active = isActive(path, base, it.href);
           return (
             <li key={it.href}>
-              <Link href={base + it.href} aria-current={active ? "page" : undefined} className={`h-8 px-2.5 rounded-[6px] text-[13px] inline-flex items-center whitespace-nowrap ${active ? "bg-raised text-ink font-medium" : "text-ink-2"}`}>
+              <Link href={base + it.href} aria-current={active ? "page" : undefined} className={`h-8 px-2.5 rounded-[3px] text-[13px] inline-flex items-center whitespace-nowrap ${active ? "bg-raised text-ink font-medium" : "text-ink-2"}`}>
                 {it.label}
               </Link>
             </li>

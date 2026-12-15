@@ -1,5 +1,8 @@
+import { cookies } from "next/headers";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { emailSignInAllowed, getSession, googleConfigured } from "@/lib/auth";
+import { GATE_COOKIE, validGateCookie } from "@/lib/gate";
 import { Logo } from "@/components/logo";
 import { EmailSignIn } from "./email-form";
 
@@ -9,28 +12,45 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const { error, next: rawNext } = await searchParams;
   const next = rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : undefined;
   if (await getSession()) redirect(next ?? "/");
+  // Email sign-in takes the address on trust, so it needs the team password
+  const email = emailSignInAllowed();
+  const teamOk = email && (await validGateCookie((await cookies()).get(GATE_COOKIE)?.value));
+  const here = `/signin${next ? `?next=${encodeURIComponent(next)}` : ""}`;
   return (
     <main className="min-h-dvh grid lg:grid-cols-[1fr_1.1fr]">
-      <section className="flex flex-col justify-between p-8 lg:p-12">
-        <Logo />
+      <section className="flex flex-col justify-between gap-12 p-6 sm:p-8 lg:p-12">
+        <Link href="/" aria-label="Vayl home" className="inline-flex h-11 items-center self-start">
+          <Logo large />
+        </Link>
         <div className="max-w-[380px] w-full mx-auto lg:mx-0">
-          <h1 className="text-[28px] leading-[34px] font-medium">Sign in to Citewise</h1>
+          <h1 className="text-[28px] leading-[34px] font-medium">Sign in to Vayl</h1>
           <p className="text-[14px] text-ink-2 mt-2">See what ChatGPT, Gemini and Google AI say when your buyers ask for a recommendation, and what to change.</p>
           {error && <p className="mt-4 text-[13px] text-neg">{error}</p>}
           <div className="mt-8 grid gap-3">
             {googleConfigured() && (
-              <a href={`/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="h-10 rounded-[6px] border border-line-strong bg-card hover:bg-raised flex items-center justify-center gap-2 text-[14px] font-medium transition-colors">
+              <a href={`/api/auth/google${next ? `?next=${encodeURIComponent(next)}` : ""}`} className="h-10 rounded-[3px] border border-line-strong bg-card hover:bg-raised flex items-center justify-center gap-2 text-[14px] font-medium transition-colors">
                 Continue with Google
               </a>
             )}
-            {emailSignInAllowed() && <EmailSignIn showDivider={googleConfigured()} gated={!!process.env.SITE_PASSWORD} next={next} />}
-            {!googleConfigured() && !emailSignInAllowed() && <p className="text-[13px] text-ink-2">Sign-in is not configured. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET.</p>}
+            {teamOk && <EmailSignIn showDivider={googleConfigured()} gated={!!process.env.SITE_PASSWORD} next={next} />}
+            {email && !teamOk && (
+              <Link href={`/gate?next=${encodeURIComponent(here)}`} className="inline-flex min-h-11 items-center text-[13px] text-ink-2 underline decoration-line-strong underline-offset-4 hover:text-ink">
+                Sign in with the team password
+              </Link>
+            )}
+            <p className="text-[13px] text-ink-2">
+              No account yet?{" "}
+              <Link href="/request-access" className="inline-flex min-h-11 items-center text-ink underline decoration-line-strong underline-offset-4 hover:decoration-mark-strong">
+                Request access
+              </Link>
+            </p>
+            {!googleConfigured() && !email &&<p className="text-[13px] text-ink-2">Sign-in is not configured. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET.</p>}
           </div>
         </div>
         <p className="text-[12px] text-ink-3">Answers are collected through each provider&apos;s official API or a licensed data source.</p>
       </section>
       <aside className="hidden lg:flex items-center justify-center bg-raised border-l border-line p-12">
-        <figure className="max-w-[520px] w-full bg-card border border-line rounded-[9px] shadow-[0_8px_24px_rgba(27,27,24,0.08)] p-6">
+        <figure className="max-w-[520px] w-full bg-card border border-line rounded-[4px] shadow-pop p-6">
           <figcaption className="flex items-center justify-between text-[12px] text-ink-3">
             <span>ChatGPT: &quot;best invoicing software for freelancers&quot;</span>
             <span className="font-mono">Nov 21, 14:02 UTC</span>

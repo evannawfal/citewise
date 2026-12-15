@@ -21,7 +21,7 @@ export class OAuthError extends Error {
 }
 
 export function protectedResourceMetadata() {
-  return { resource: appUrl("/api/mcp"), authorization_servers: [appUrl()], bearer_methods_supported: ["header"], scopes_supported: ["citewise"], resource_name: "Citewise" };
+  return { resource: appUrl("/api/mcp"), authorization_servers: [appUrl()], bearer_methods_supported: ["header"], scopes_supported: ["vayl"], resource_name: "Vayl" };
 }
 
 export function authorizationServerMetadata() {
@@ -35,7 +35,7 @@ export function authorizationServerMetadata() {
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: ["citewise"],
+    scopes_supported: ["vayl"],
   };
 }
 
@@ -86,7 +86,7 @@ async function tokensFor(clientId: string, userId: string, workspaceId: string) 
   const { secret, keyId } = await issueApiKeyWithId(workspaceId, userId, `${client?.name ?? "MCP client"} (connector)`, "oauth", new Date(Date.now() + ACCESS_TTL * 1000));
   const refresh = `cwr_${randomHex(32)}`;
   await db.insert(s.oauthRefreshTokens).values({ hash: sha256(refresh), clientId, apiKeyId: keyId, expiresAt: new Date(Date.now() + REFRESH_TTL * 1000) });
-  return { access_token: secret, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: "citewise" };
+  return { access_token: secret, token_type: "Bearer", expires_in: ACCESS_TTL, refresh_token: refresh, scope: "vayl" };
 }
 
 export async function token(form: URLSearchParams) {

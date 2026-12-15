@@ -80,7 +80,7 @@ export async function startCheckout(workspaceId: string, email: string, plan: Pl
           currency: "usd",
           unit_amount: q.monthly * 100,
           recurring: { interval: "month" },
-          product_data: { name: `Citewise: ${plan.promptCap} prompts, ${CADENCE_LABEL[plan.cadence].toLowerCase()}, ${plan.monthlyCredits.toLocaleString()} credits${plan.claudeAddon ? ", Claude add-on" : ""}` },
+          product_data: { name: `Vayl: ${plan.promptCap} prompts, ${CADENCE_LABEL[plan.cadence].toLowerCase()}, ${plan.monthlyCredits.toLocaleString()} credits${plan.claudeAddon ? ", Claude add-on" : ""}` },
         },
       },
     ],

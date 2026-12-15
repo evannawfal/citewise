@@ -11,9 +11,9 @@ import { id } from "@/lib/ids";
 export type ExternalChannel = Exclude<Channel, "chat" | "custom_webhook">;
 
 export const CHANNELS: { id: ExternalChannel; label: string; env: string[]; how: string }[] = [
-  { id: "email", label: "Email", env: ["RESEND_API_KEY", "EMAIL_FROM"], how: `Notifications go to your sign-in address. To talk to the agent by email, send link CODE from your own address to ${process.env.EMAIL_REPLY_TO ?? "the Citewise inbound address"}` },
-  { id: "slack", label: "Slack", env: ["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET"], how: "Send the Citewise app a direct message: link CODE" },
-  { id: "discord", label: "Discord", env: ["DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "DISCORD_APPLICATION_ID"], how: "Run /citewise link CODE in any server with the bot, or in a DM" },
+  { id: "email", label: "Email", env: ["RESEND_API_KEY", "EMAIL_FROM"], how: `Notifications go to your sign-in address. To talk to the agent by email, send link CODE from your own address to ${process.env.EMAIL_REPLY_TO ?? "the Vayl inbound address"}` },
+  { id: "slack", label: "Slack", env: ["SLACK_BOT_TOKEN", "SLACK_SIGNING_SECRET"], how: "Send the Vayl app a direct message: link CODE" },
+  { id: "discord", label: "Discord", env: ["DISCORD_BOT_TOKEN", "DISCORD_PUBLIC_KEY", "DISCORD_APPLICATION_ID"], how: "Run /vayl link CODE in any server with the bot, or in a DM" },
   { id: "telegram", label: "Telegram", env: ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET"], how: "Open the bot and send /start CODE" },
   { id: "whatsapp", label: "WhatsApp", env: ["WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_VERIFY_TOKEN", "WHATSAPP_APP_SECRET"], how: "Send link CODE to the business number" },
 ];
@@ -46,7 +46,7 @@ export async function sendToPerson(to: { workspaceId: string; userId: string; ch
 
 export async function replyInChannel(replyTo: { channel: string; externalId: string; meta?: Record<string, string> }, text: string, link: string) {
   const body = `${text.slice(0, 3500)}${text.length > 3500 ? "..." : ""}\n\n${link}`;
-  if (replyTo.channel === "email") return sendEmail(replyTo.externalId, replyTo.meta?.subject ? `Re: ${replyTo.meta.subject}` : "Citewise", body, replyTo.meta?.messageId);
+  if (replyTo.channel === "email") return sendEmail(replyTo.externalId, replyTo.meta?.subject ? `Re: ${replyTo.meta.subject}` : "Vayl", body, replyTo.meta?.messageId);
   if (replyTo.channel === "discord" && replyTo.meta?.interactionToken) return discordFollowup(replyTo.meta.interactionToken, body);
   return sendText(replyTo.channel as ExternalChannel, replyTo.externalId, body, replyTo.meta ?? {});
 }
@@ -85,7 +85,7 @@ async function sendText(channel: ExternalChannel, to: string, text: string, conf
       return;
     }
     case "email":
-      return sendEmail(to, "Citewise", text);
+      return sendEmail(to, "Vayl", text);
   }
 }
 
@@ -167,7 +167,7 @@ export async function handleInbound(msg: Inbound): Promise<string | null> {
   // alone never identifies a member
   const workspaceId = conn?.workspaceId;
   const userId = conn?.userId;
-  if (!workspaceId || !userId) return "This account is not linked yet. Open Citewise, go to Messaging, and send the code it shows.";
+  if (!workspaceId || !userId) return "This account is not linked yet. Open Vayl, go to Messaging, and send the code it shows.";
 
   // One conversation per app and person, continued for 12 hours
   const { createThread, sendMessage } = await import("@/lib/chat/agent");

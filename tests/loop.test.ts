@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 // Stuck jobs, merged pull requests, sent-pitch re-checks and unchecked claims,
 // on a throwaway embedded database with GitHub stubbed.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "citewise-loop-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vayl-loop-"));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.VERCEL;
@@ -149,7 +149,7 @@ describe("closing the loop", () => {
     const db = await getDb();
     const [p] = await db.select().from(s.projects);
     await db.insert(s.content).values({ id: "cnt_1", projectId: p.id, title: "T", slug: "t", state: "draft" });
-    await db.insert(s.contentRevisions).values({ id: "rev_1", contentId: "cnt_1", source: "jam", bodyMarkdown: "Fast [VERIFY: 40% faster] and cheap [VERIFY: under $5].", findings: [] });
+    await db.insert(s.contentRevisions).values({ id: "rev_1", contentId: "cnt_1", source: "vayl", bodyMarkdown: "Fast [VERIFY: 40% faster] and cheap [VERIFY: under $5].", findings: [] });
     await db.update(s.content).set({ currentRevisionId: "rev_1" }).where(eq(s.content.id, "cnt_1"));
     const { publish, DeliveryError } = await import("@/lib/content/delivery");
     await expect(publish(p.id, "cnt_1", "dst_l", { now: true })).rejects.toThrow(/2 claims/);

@@ -68,12 +68,12 @@ export default async function Thread({ params, searchParams }: { params: Promise
         <ol className="grid gap-5">
           {blocks.map((b, i) =>
             b.kind === "user" ? (
-              /^(Approved|Declined) in Citewise/.test(b.m.content) ? (
+              /^(Approved|Declined) in Vayl/.test(b.m.content) ? (
                 <li key={b.m.id} className="justify-self-end max-w-[85%] text-[12px] text-ink-3">
                   {b.m.content.split("\n\n<tool_output")[0]}
                 </li>
               ) : (
-                <li key={b.m.id} className="justify-self-end max-w-[85%] bg-raised border border-line rounded-[8px] px-4 py-2.5 text-[14px] leading-[22px] whitespace-pre-wrap">
+                <li key={b.m.id} className="justify-self-end max-w-[85%] bg-raised border border-line rounded-[4px] px-4 py-2.5 text-[14px] leading-[22px] whitespace-pre-wrap">
                   {b.m.content}
                 </li>
               )
@@ -133,7 +133,7 @@ export default async function Thread({ params, searchParams }: { params: Promise
           {t.status === "failed" && t.error && <li className="text-[13px] text-neg">Stopped with an error: {t.error}</li>}
         </ol>
 
-        <form action={chatSend.bind(null, projectId, threadId)} className="grid gap-2 mt-8 sticky bottom-4 bg-page/95 rounded-[8px]">
+        <form action={chatSend.bind(null, projectId, threadId)} className="grid gap-2 mt-8 sticky bottom-4 bg-page/95 rounded-[4px]">
           <Composer name="text" disabled={running} placeholder={running ? "Wait for the reply, or stop it" : "Reply"} rows={3} />
           <div className="flex justify-end">
             <SubmitButton variant="primary" disabled={running} pendingText="Sending">
@@ -159,7 +159,7 @@ function Attachments({ atts, projectId, messageId, threadId, approvals }: { atts
           const ap = approvals.get(a.approvalId);
           if (!ap) return null;
           return (
-            <div key={i} className="grid gap-2 border border-line-strong rounded-[7px] px-3 py-2.5 bg-card">
+            <div key={i} className="grid gap-2 border border-line-strong rounded-[4px] px-3 py-2.5 bg-card">
               <p className="text-[13px]">
                 <span className="font-medium">Needs your approval.</span> {a.summary}
               </p>
@@ -185,7 +185,7 @@ function Attachments({ atts, projectId, messageId, threadId, approvals }: { atts
         if (a.kind === "chart") return <SmallChart key={i} title={a.title} chartType={a.chartType} data={a.data} xKey={a.xKey} series={a.series} />;
         if (a.kind === "file")
           return (
-            <a key={i} href={`/api/files/${a.fileId}`} className="justify-self-start inline-flex items-center gap-2 h-8 px-3 rounded-[6px] border border-line-strong bg-card hover:bg-raised text-[13px]">
+            <a key={i} href={`/api/files/${a.fileId}`} className="justify-self-start inline-flex items-center gap-2 h-8 px-3 rounded-[3px] border border-line-strong bg-card hover:bg-raised text-[13px]">
               Download {a.name}
             </a>
           );
@@ -211,7 +211,7 @@ function Attachments({ atts, projectId, messageId, threadId, approvals }: { atts
           );
         if (a.kind === "suggestion")
           return (
-            <div key={i} className="flex flex-wrap items-center justify-between gap-3 border border-line rounded-[7px] px-3 py-2.5 bg-card">
+            <div key={i} className="flex flex-wrap items-center justify-between gap-3 border border-line rounded-[4px] px-3 py-2.5 bg-card">
               <div className="min-w-0">
                 <p className="text-[13px] font-medium">{a.title}</p>
                 <p className="text-[12px] text-ink-2 mt-0.5">

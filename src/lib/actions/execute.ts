@@ -54,7 +54,7 @@ export function executability(a: typeof s.actions.$inferSelect, hasGithub: boole
   return { ok: true, reason: null };
 }
 
-// "Have Citewise do it" (F31-F34). Work runs in the background; nothing is
+// "Have Vayl do it" (F31-F34). Work runs in the background; nothing is
 // published or merged without a person.
 export async function executeAction(actionId: string, opts: { mode: "agent" | "one_shot"; actor: Actor; auto?: boolean }) {
   const db = await getDb();
@@ -70,9 +70,9 @@ export async function executeAction(actionId: string, opts: { mode: "agent" | "o
     await credits.ensure(ctx.project.workspaceId, opts.mode === "agent" ? CREDIT_COSTS.article_agent : CREDIT_COSTS.article_quick);
     const cid = id("cnt");
     await db.insert(s.content).values({ id: cid, projectId: a.projectId, actionId: a.id, title: a.title, slug: slugify(a.title), state: "writing" });
-    await db.update(s.actions).set({ claimKind: "pipeline", claimedBy: "citewise", claimExpiresAt: new Date(Date.now() + 30 * 60_000), creationFailure: null }).where(eq(s.actions.id, a.id));
+    await db.update(s.actions).set({ claimKind: "pipeline", claimedBy: "vayl", claimExpiresAt: new Date(Date.now() + 30 * 60_000), creationFailure: null }).where(eq(s.actions.id, a.id));
     await enqueue("article", { contentId: cid, mode: opts.mode }, { maxAttempts: 2 });
-    await setStatus(a.id, "in_progress", { owner: a.owner ?? "Citewise" });
+    await setStatus(a.id, "in_progress", { owner: a.owner ?? "Vayl" });
     await logEvent(a.id, "execution_started", opts.actor, opts.auto ? "Drafted automatically after the first research run" : `Drafting (${opts.mode === "agent" ? "researched" : "quick draft"})`);
     return { kind: "content" as const, contentId: cid };
   }
@@ -82,7 +82,7 @@ export async function executeAction(actionId: string, opts: { mode: "agent" | "o
     const chId = id("chg");
     await db.insert(s.siteChanges).values({ id: chId, projectId: a.projectId, actionId: a.id, status: "preparing" });
     await enqueue("execute_action", { op: "prepare_change", changeId: chId }, { maxAttempts: 2 });
-    await setStatus(a.id, "in_progress", { owner: a.owner ?? "Citewise" });
+    await setStatus(a.id, "in_progress", { owner: a.owner ?? "Vayl" });
     await logEvent(a.id, "execution_started", opts.actor, "Preparing the code change");
     return { kind: "change" as const, changeId: chId };
   }
@@ -126,7 +126,7 @@ export async function draftPitch(actionId: string) {
   });
   await db.update(s.actions).set({ draft, updatedAt: new Date() }).where(eq(s.actions.id, a.id));
   await credits.charge(ctx.project.workspaceId, CREDIT_COSTS.pitch_draft, a.kind === "community" ? "Community reply draft" : "Outreach pitch draft", a.id);
-  await logEvent(a.id, "drafted", "jam", "Draft ready to copy");
+  await logEvent(a.id, "drafted", "vayl", "Draft ready to copy");
 }
 
 // ---------------------------------------------------------------------------
@@ -154,7 +154,7 @@ export async function prepareChange(changeId: string) {
         projectId: a.projectId,
       });
       await db.update(s.siteChanges).set({ status: "proposed", summary: "Change specification (no repository connected)", newContent: spec, filePath: null, updatedAt: new Date() }).where(eq(s.siteChanges.id, ch.id));
-      await logEvent(a.id, "change_prepared", "jam", "Change specification ready; connect GitHub to get a pull request");
+      await logEvent(a.id, "change_prepared", "vayl", "Change specification ready; connect GitHub to get a pull request");
       return;
     }
     const tree = await github.listTree(gh.dest);
@@ -191,11 +191,11 @@ export async function prepareChange(changeId: string) {
       .update(s.siteChanges)
       .set({ status: "proposed", repository: `${gh.dest.owner}/${gh.dest.repo}`, baseBranch: gh.dest.baseBranch, filePath: pick.path, createsFile: pick.createsFile, summary: edited.summary, hunks, newContent: edited.content, updatedAt: new Date() })
       .where(eq(s.siteChanges.id, ch.id));
-    await logEvent(a.id, "change_prepared", "jam", `${pick.path}: ${edited.summary}`);
+    await logEvent(a.id, "change_prepared", "vayl", `${pick.path}: ${edited.summary}`);
     await notify({ workspaceId: ctx.project.workspaceId, projectId: ctx.project.id, category: "action_required", eventType: "geo.change.proposed", title: "A code change is ready to review", message: a.title, href: `/p/${ctx.project.id}/plan/${a.id}` });
   } catch (e) {
     await db.update(s.siteChanges).set({ status: "failed", failureMessage: (e as Error).message.slice(0, 600), updatedAt: new Date() }).where(eq(s.siteChanges.id, ch.id));
-    await logEvent(a.id, "change_failed", "jam", (e as Error).message.slice(0, 300));
+    await logEvent(a.id, "change_failed", "vayl", (e as Error).message.slice(0, 300));
   }
 }
 
@@ -217,12 +217,12 @@ export async function openChangePullRequest(changeId: string, actor: Actor) {
     .returning({ id: s.siteChanges.id });
   if (!claimed.length) throw new ActionError("This change is not ready for a pull request.");
   try {
-    const branch = `citewise/${slugify(a?.title ?? "change").slice(0, 40)}-${ch.id.slice(-6)}`;
+    const branch = `vayl/${slugify(a?.title ?? "change").slice(0, 40)}-${ch.id.slice(-6)}`;
     const pr = await github.openPullRequest(gh.dest, {
       branch,
       files: [{ path: ch.filePath, content: ch.newContent }],
-      title: a?.title ?? ch.summary ?? "Citewise change",
-      body: `${ch.summary ?? ""}\n\n**Why:** ${a?.why ?? ""}\n\nPrepared by Citewise. Review before merging; nothing ships on its own.`,
+      title: a?.title ?? ch.summary ?? "Vayl change",
+      body: `${ch.summary ?? ""}\n\n**Why:** ${a?.why ?? ""}\n\nPrepared by Vayl. Review before merging; nothing ships on its own.`,
     });
     await db.update(s.siteChanges).set({ status: "in_review", branch, prUrl: pr.url, prNumber: pr.number, updatedAt: new Date() }).where(eq(s.siteChanges.id, ch.id));
     await credits.charge(project.workspaceId, CREDIT_COSTS.make_pr, "Make PR", ch.id);
@@ -335,12 +335,12 @@ export async function verifyAction(actionId: string) {
   if (sent && !ok) {
     // A pitch that has not landed yet is not a failure; keep waiting.
     await setStatus(a.id, "sent", { checkNote: note });
-    await logEvent(a.id, "rechecked", "jam", note);
+    await logEvent(a.id, "rechecked", "vayl", note);
     return;
   }
   // Measurement starts from the moment the brand was first seen on the page
   await setStatus(a.id, ok ? "verified" : "unverified", { checkNote: note, ...(sent ? { doneAt: new Date(), doneUrl: url } : {}) });
-  await logEvent(a.id, ok ? "verified" : "unverified", "jam", note);
+  await logEvent(a.id, ok ? "verified" : "unverified", "vayl", note);
 }
 
 const DAY = 86_400_000;

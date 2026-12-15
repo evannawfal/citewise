@@ -112,7 +112,7 @@ export default async function Campaigns({ params, searchParams }: { params: Prom
                 {boxes.length ? (
                   boxes.map((b) => (
                     <label key={b.id} className="flex items-center gap-2 text-[13px]" title={b.usable ? undefined : "Only the person who connected this inbox, or an admin, can send from it"}>
-                      <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={b.usable} disabled={!b.usable} className="accent-[#1b1b18]" />
+                      <input type="checkbox" name="inboxIds" value={b.id} defaultChecked={b.usable} disabled={!b.usable} className="accent-mark" />
                       <span className={b.usable ? "truncate" : "truncate text-ink-3"}>{b.sendAs ?? b.email}</span>
                     </label>
                   ))

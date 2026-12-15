@@ -18,7 +18,7 @@ export type RawPost = {
 
 export type Creator = { platform: SocialPlatform; handle: string; name: string; url: string; followers: number | null; description: string | null };
 
-const UA = `CitewiseBot/1.0 (+${process.env.APP_URL ?? "http://localhost:3000"})`;
+const UA = `VaylBot/1.0 (+${process.env.APP_URL ?? "http://localhost:3000"})`;
 
 export const SOCIAL_PLATFORMS: { id: SocialPlatform; label: string; requires: string | null }[] = [
   { id: "reddit", label: "Reddit", requires: null },

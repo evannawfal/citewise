@@ -82,7 +82,7 @@ const CORE_OPS: Op[] = [
     name: "list_projects",
     method: "GET",
     path: "/projects",
-    description: "Active projects, newest first. Send X-Citewise-Project to choose one; otherwise the newest is used.",
+    description: "Active projects, newest first. Send X-Vayl-Project to choose one; otherwise the newest is used.",
     input: z.object({}),
     run: async (ctx) => {
       const db = await getDb();
@@ -405,7 +405,7 @@ const CORE_OPS: Op[] = [
     method: "POST",
     path: "/actions/{actionId}/executions",
     description:
-      "Have Citewise do an action. mode one_shot (default) runs the pipeline: drafts the page (about 65 credits, researched; depth quick for about 45), prepares the code change, or drafts the pitch or reply. mode agent hands it to the Citewise agent and returns runId and chatUrl to follow along.",
+      "Have Vayl do an action. mode one_shot (default) runs the pipeline: drafts the page (about 65 credits, researched; depth quick for about 45), prepares the code change, or drafts the pitch or reply. mode agent hands it to the Vayl agent and returns runId and chatUrl to follow along.",
     write: true,
     cost: "about 10 to 65 credits",
     input: z.object({ actionId: z.string(), mode: z.enum(["agent", "one_shot"]).default("one_shot"), depth: z.enum(["researched", "quick"]).default("researched") }),
@@ -444,7 +444,7 @@ Read it with get_action first. Ask before spending more than 65 credits.`);
     name: "complete_action",
     method: "POST",
     path: "/actions/{actionId}/completion",
-    description: "Report an action done, optionally with the URL of the finished page or PR. Citewise then checks it once (verified or unverified).",
+    description: "Report an action done, optionally with the URL of the finished page or PR. Vayl then checks it once (verified or unverified).",
     write: true,
     input: z.object({ actionId: z.string(), url: z.string().url().optional() }),
     run: async (ctx, i) => {
@@ -569,7 +569,7 @@ Read it with get_action first. Ask before spending more than 65 credits.`);
     name: "create_content",
     method: "POST",
     path: "/content",
-    description: "Store a draft your agent wrote for a new_page action. It becomes the current revision for review in Citewise.",
+    description: "Store a draft your agent wrote for a new_page action. It becomes the current revision for review in Vayl.",
     write: true,
     input: z.object({ actionId: z.string(), title: z.string().min(3), bodyMarkdown: z.string().min(50) }),
     run: async (ctx, i) => {

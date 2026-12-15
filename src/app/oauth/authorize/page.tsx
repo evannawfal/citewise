@@ -50,7 +50,7 @@ export default async function Authorize({ searchParams }: { searchParams: Promis
         ) : (
           <>
             <div>
-              <h1 className="text-[20px] leading-[26px] font-medium">Allow {client.name} to use Citewise?</h1>
+              <h1 className="text-[20px] leading-[26px] font-medium">Allow {client.name} to use Vayl?</h1>
               <p className="text-[13px] text-ink-2 mt-1">
                 It will act as {sess.email} in {ws.name}: read your visibility data and plan, and do work you ask for, including work that spends credits. Revoke it any time under Developer.
               </p>

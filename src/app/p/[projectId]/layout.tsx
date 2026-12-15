@@ -10,6 +10,8 @@ import { balance } from "@/lib/credits";
 import { runProgress, activePlatforms } from "@/lib/scans";
 import { platformInfo } from "@/lib/platforms";
 import { CADENCE_LABEL } from "@/lib/plans";
+import { isAccessAdmin, pendingRequests } from "@/lib/access";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { runScan } from "./actions";
 import { signOut } from "@/app/actions";
 import { ProjectSwitcher } from "./switcher";
@@ -35,6 +37,8 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const c = (counts as unknown as { rows?: Record<string, number>[] }).rows?.[0] ?? (counts as unknown as Record<string, number>[])[0] ?? {};
   const progress = running ? await runProgress(running.id) : null;
   const platforms = activePlatforms(project);
+  const admin = isAccessAdmin(session.email);
+  const waiting = admin ? await pendingRequests() : 0;
   const runScanBound = runScan.bind(null, projectId);
 
   return (
@@ -46,6 +50,13 @@ export default async function ProjectLayout({ children, params }: { children: Re
         <ProjectSwitcher current={{ id: project.id, name: project.name, domain: project.domain }} projects={projects.map((p) => ({ id: p.id, name: p.name, domain: p.domain, isDemo: p.isDemo }))} />
         <Nav projectId={projectId} counts={{ "/plan": Number(c.actions ?? 0), "/accuracy": Number(c.flags ?? 0), "/content": Number(c.drafts ?? 0), "/social": Number(c.posts ?? 0), "/outreach": Number(c.approve ?? 0), "/workflows": Number(c.runs ?? 0), "/notifications": Number(c.unread ?? 0) }} />
         <div className="mt-auto px-2 grid gap-3 text-[12px]">
+          {admin && (
+            <Link href="/admin/access" className="flex items-center justify-between text-ink-2 hover:text-ink">
+              <span>Access requests</span>
+              <span className="font-mono tnum">{waiting}</span>
+            </Link>
+          )}
+          <ThemeToggle className="justify-self-start text-ink-2 hover:text-ink" />
           <Link href={`/p/${projectId}/billing`} className="flex items-center justify-between text-ink-2 hover:text-ink">
             <span>Work credits</span>
             <span className="font-mono tnum">{credits.toLocaleString()}</span>

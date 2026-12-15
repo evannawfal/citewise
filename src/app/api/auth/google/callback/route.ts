@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { createSession, findOrCreateUser } from "@/lib/auth";
+import { canSignIn, isAccessAdmin } from "@/lib/access";
 import { appUrl } from "@/lib/notify";
 
 export async function GET(req: NextRequest) {
@@ -8,8 +9,8 @@ export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
   const jar = await cookies();
-  if (!code || !state || state !== jar.get("cw_oauth_state")?.value) return fail("Sign-in expired. Try again.");
-  jar.delete("cw_oauth_state");
+  if (!code || !state || state !== jar.get("vayl_oauth_state")?.value) return fail("Sign-in expired. Try again.");
+  jar.delete("vayl_oauth_state");
   const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
@@ -26,9 +27,10 @@ export async function GET(req: NextRequest) {
   const infoRes = await fetch("https://openidconnect.googleapis.com/v1/userinfo", { headers: { authorization: `Bearer ${tok.access_token}` } });
   const info = (await infoRes.json()) as { email?: string; email_verified?: boolean; name?: string };
   if (!info.email || !info.email_verified) return fail("Your Google account has no verified email.");
+  const next = jar.get("vayl_next")?.value;
+  jar.delete("vayl_next");
+  if (!(await canSignIn(info.email, next))) return NextResponse.redirect(appUrl("/request-access?from=signin"));
   const user = await findOrCreateUser(info.email, info.name);
-  await createSession(user.id);
-  const next = jar.get("cw_next")?.value;
-  jar.delete("cw_next");
+  await createSession(user.id, { team: isAccessAdmin(info.email) });
   return NextResponse.redirect(appUrl(next && next.startsWith("/") && !next.startsWith("//") ? next : "/"));
 }

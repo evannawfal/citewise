@@ -29,7 +29,7 @@ export default async function Inboxes({ params, searchParams }: { params: Promis
         sub="Gmail or Google Workspace accounts that send campaign email. New inboxes start low and send more each day; sends happen only inside each inbox's window and days, a few minutes apart."
         actions={
           googleConnectConfigured() ? (
-            <a href={`/api/google/connect?purpose=gmail&returnTo=${encodeURIComponent(returnTo)}`} className="h-8 px-3 inline-flex items-center rounded-[6px] bg-accent text-white hover:bg-accent-ink text-[13px] font-medium">
+            <a href={`/api/google/connect?purpose=gmail&returnTo=${encodeURIComponent(returnTo)}`} className="h-8 px-3 inline-flex items-center rounded-[3px] bg-accent text-on-accent hover:bg-accent-ink text-[13px] font-medium">
               Connect Gmail
             </a>
           ) : undefined
@@ -41,7 +41,7 @@ export default async function Inboxes({ params, searchParams }: { params: Promis
       )}
       {!boxes.length ? (
         <Panel>
-          <Empty title="No inboxes connected" body="Connect a Gmail or Workspace account. Citewise only sends what you approve, and reads replies to stop follow-ups." />
+          <Empty title="No inboxes connected" body="Connect a Gmail or Workspace account. Vayl only sends what you approve, and reads replies to stop follow-ups." />
         </Panel>
       ) : (
         <div className="grid xl:grid-cols-2 gap-4 items-start">
@@ -84,7 +84,7 @@ export default async function Inboxes({ params, searchParams }: { params: Promis
                   <legend className="text-[12px] font-medium text-ink-2 mb-1 w-full">Days</legend>
                   {DAYS.map((d, i) => (
                     <label key={d} className="text-[13px] inline-flex items-center gap-1.5">
-                      <input type="checkbox" name="days" value={i} defaultChecked={b.sendDays.includes(i)} className="accent-[#1b1b18]" />
+                      <input type="checkbox" name="days" value={i} defaultChecked={b.sendDays.includes(i)} className="accent-mark" />
                       {d}
                     </label>
                   ))}

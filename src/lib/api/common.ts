@@ -17,7 +17,7 @@ export async function project(ctx: Ctx) {
     ? and(eq(s.projects.id, ctx.projectHeader), eq(s.projects.workspaceId, ctx.auth.workspaceId), isNull(s.projects.archivedAt))
     : and(eq(s.projects.workspaceId, ctx.auth.workspaceId), isNull(s.projects.archivedAt));
   const [p] = await db.select().from(s.projects).where(where).orderBy(desc(s.projects.createdAt)).limit(1);
-  if (!p) throw new ApiError(404, "not_found", ctx.projectHeader ? "X-Citewise-Project is not an active project in this workspace" : "This workspace has no project yet");
+  if (!p) throw new ApiError(404, "not_found", ctx.projectHeader ? "X-Vayl-Project is not an active project in this workspace" : "This workspace has no project yet");
   return p;
 }
 

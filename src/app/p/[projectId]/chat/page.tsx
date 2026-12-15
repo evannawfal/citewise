@@ -40,7 +40,7 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
         <Flash sp={sp} />
         <PageHeader
           title="Chat"
-          sub={`Ask about your AI visibility or have Citewise do the work: drafts, fixes, outreach, workflows. It reads your data with the same tools as the API. ${CREDIT_COSTS.ask_message} credit per message, ${CREDIT_COSTS.ask_tool} per tool it runs, ${CREDIT_COSTS.search_lookup} per web search or lookup.`}
+          sub={`Ask about your AI visibility or have Vayl do the work: drafts, fixes, outreach, workflows. It reads your data with the same tools as the API. ${CREDIT_COSTS.ask_message} credit per message, ${CREDIT_COSTS.ask_tool} per tool it runs, ${CREDIT_COSTS.search_lookup} per web search or lookup.`}
         />
         <form action={send} className="grid gap-2">
           <Composer name="text" disabled={!ok} placeholder={ok ? "Ask a question or describe the work" : "Chat needs an analysis model: set OPENAI_API_KEY or ANTHROPIC_API_KEY"} rows={4} />
@@ -58,7 +58,7 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
               <li key={q}>
                 <form action={send}>
                   <input type="hidden" name="text" value={q} />
-                  <button disabled={!ok} className="w-full text-left text-[13px] leading-[19px] px-3 py-2.5 rounded-[7px] border border-line bg-card hover:bg-raised transition-colors duration-150 disabled:opacity-60">
+                  <button disabled={!ok} className="w-full text-left text-[13px] leading-[19px] px-3 py-2.5 rounded-[4px] border border-line bg-card hover:bg-raised transition-colors duration-150 disabled:opacity-60">
                     {q}
                   </button>
                 </form>
@@ -66,7 +66,7 @@ export default async function Chat({ params, searchParams }: { params: Promise<{
             ))}
           </ul>
         </div>
-        <p className="mt-8 text-[12px] text-ink-3">You can also talk to Citewise from Slack, Discord, Telegram, WhatsApp or email. Link them under Notifications.</p>
+        <p className="mt-8 text-[12px] text-ink-3">You can also talk to Vayl from Slack, Discord, Telegram, WhatsApp or email. Link them under Notifications.</p>
       </div>
     </div>
   );

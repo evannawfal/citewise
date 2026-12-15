@@ -3,31 +3,31 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-const TICK = { fontSize: 11, fill: "#69695f", fontFamily: "var(--font-plex-mono)" };
-const TIP = { borderRadius: 10, border: "1px solid rgba(23,23,23,0.1)", boxShadow: "0 8px 24px rgba(0,0,0,0.06)", fontSize: 12 };
+const TICK = { fontSize: 11, fill: "var(--color-ink-3)", fontFamily: "var(--font-mono)" };
+const TIP = { background: "var(--color-raised)", color: "var(--color-ink)", borderRadius: 4, border: "1px solid var(--color-line-strong)", boxShadow: "var(--shadow-pop)", fontSize: 12 };
 // First series in the accent, the rest in neutral steps
-const COLORS = ["#a37800", "#33332e", "#8b8b82", "#9a6a4f", "#5d7385", "#a9a9a0"];
+const COLORS = ["var(--color-s1)", "var(--color-s2)", "var(--color-s3)", "var(--color-s4)", "var(--color-s5)", "var(--color-s6)"];
 
 // A chart the agent drew from data it read with its tools.
 export function SmallChart({ title, chartType, data, xKey, series, height = 220 }: { title?: string; chartType: "bar" | "line"; data: Record<string, string | number>[]; xKey: string; series: string[]; height?: number }) {
   return (
-    <figure className="border border-line rounded-[7px] p-3 bg-card">
+    <figure className="border border-line rounded-[4px] p-3 bg-card">
       {title && <figcaption className="text-[12px] text-ink-2 mb-2">{title}</figcaption>}
       <div style={{ height }}>
         <ResponsiveContainer width="100%" height="100%">
           {chartType === "bar" ? (
             <BarChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -16 }}>
-              <CartesianGrid stroke="rgba(27,27,24,0.07)" vertical={false} />
+              <CartesianGrid stroke="var(--color-line)" vertical={false} />
               <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={TICK} minTickGap={8} />
               <YAxis tickLine={false} axisLine={false} tick={TICK} />
-              <Tooltip contentStyle={TIP} cursor={{ fill: "rgba(23,23,23,0.04)" }} />
+              <Tooltip contentStyle={TIP} cursor={{ fill: "var(--color-hover)" }} />
               {series.map((k, i) => (
                 <Bar key={k} dataKey={k} fill={COLORS[i % COLORS.length]} radius={[3, 3, 0, 0]} isAnimationActive={false} />
               ))}
             </BarChart>
           ) : (
             <LineChart data={data} margin={{ top: 4, right: 4, bottom: 0, left: -16 }}>
-              <CartesianGrid stroke="rgba(27,27,24,0.07)" vertical={false} />
+              <CartesianGrid stroke="var(--color-line)" vertical={false} />
               <XAxis dataKey={xKey} tickLine={false} axisLine={false} tick={TICK} minTickGap={16} />
               <YAxis tickLine={false} axisLine={false} tick={TICK} />
               <Tooltip contentStyle={TIP} />
@@ -68,7 +68,7 @@ export function Composer({ name, placeholder, disabled, rows = 3, defaultValue }
           e.currentTarget.form?.requestSubmit();
         }
       }}
-      className="w-full rounded-[7px] border border-line-strong bg-card px-3 py-2.5 text-[14px] leading-[22px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 resize-y"
+      className="w-full rounded-[4px] border border-line-strong bg-card px-3 py-2.5 text-[14px] leading-[22px] placeholder:text-ink-3 focus:outline-none focus:border-accent focus:ring-2 focus:ring-accent/15 resize-y"
     />
   );
 }
@@ -97,7 +97,7 @@ export function CsvDrop({ name, children }: { name: string; children?: ReactNode
         setOver(false);
         void read(e.dataTransfer.files[0]);
       }}
-      className={`rounded-[7px] border border-dashed px-4 py-6 text-center text-[13px] transition-colors duration-150 ${over ? "border-accent bg-mark-soft" : "border-line-strong bg-raised"}`}
+      className={`rounded-[4px] border border-dashed px-4 py-6 text-center text-[13px] transition-colors duration-150 ${over ? "border-accent bg-mark-soft" : "border-line-strong bg-raised"}`}
     >
       <input ref={hidden} type="hidden" name={name} />
       <p className="text-ink-2">{file ?? "Drop a CSV file here"}</p>
@@ -164,7 +164,7 @@ export function SlideCanvas({ heading, body, index, total, style, brand }: { hea
           ref.current = c;
           draw(c);
         }}
-        className="w-full aspect-[4/5] rounded-[6px] border border-line"
+        className="w-full aspect-[4/5] rounded-[3px] border border-line"
         aria-label={heading}
       />
       <button

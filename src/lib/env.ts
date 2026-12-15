@@ -54,6 +54,11 @@ export const ENV: Record<string, Var> = {
   CRON_SECRET: { group: "app", requiredInProduction: "the 15-minute schedule is refused by /api/worker/tick without it" },
   WORKER_MODE: { group: "app", format: z.enum(["separate", "http"]) },
   DRAIN_JOB_HEADROOM_MS: { group: "app", format: int },
+  ACCESS_ADMINS: {
+    group: "app",
+    format: z.string().regex(/^\s*[^@\s,]+@[^@\s,]+(\s*,\s*[^@\s,]+@[^@\s,]+)*\s*$/, "should be email addresses separated by commas"),
+    requiredInProduction: "nobody can see or approve access requests without it",
+  },
   TEAM_WORKSPACE: { group: "app", format: flag },
   ALLOW_EMAIL_SIGNIN: { group: "app", format: flag },
   AUTH_GOOGLE_ID: { group: "app" },

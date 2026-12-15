@@ -408,7 +408,7 @@ export async function webhookAction(pid: string, webhookId: string, op: "delete"
     if (!h) throw new Error("Webhook not found");
     if (op === "delete") await db.delete(s.webhooks).where(where);
     if (op === "toggle") await db.update(s.webhooks).set({ enabled: !h.enabled }).where(where);
-    if (op === "test") await notify({ workspaceId: session.workspaceId, projectId: pid, category: h.categories[0] ?? "status_update", eventType: "geo.test", title: "Test notification", message: "Webhook delivery from Citewise is working.", href: projectPath(pid, "/integrations") });
+    if (op === "test") await notify({ workspaceId: session.workspaceId, projectId: pid, category: h.categories[0] ?? "status_update", eventType: "geo.test", title: "Test notification", message: "Webhook delivery from Vayl is working.", href: projectPath(pid, "/integrations") });
   }, op === "test" ? "Test notification queued." : undefined);
 }
 

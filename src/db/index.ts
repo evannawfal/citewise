@@ -7,7 +7,7 @@ export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 type Holder = { db: DB; ready: Promise<void>; kind: "pglite" | "postgres" };
 
-const g = globalThis as unknown as { __citewiseDb?: Holder };
+const g = globalThis as unknown as { __vaylDb?: Holder };
 
 const MIGRATIONS = path.join(process.cwd(), "drizzle");
 
@@ -39,12 +39,12 @@ async function create(): Promise<Holder> {
 let creating: Promise<Holder> | undefined;
 
 export async function getDb(): Promise<DB> {
-  if (!g.__citewiseDb) {
-    creating ??= create().then((h) => (g.__citewiseDb = h));
+  if (!g.__vaylDb) {
+    creating ??= create().then((h) => (g.__vaylDb = h));
     await creating;
   }
-  await g.__citewiseDb!.ready;
-  return g.__citewiseDb!.db;
+  await g.__vaylDb!.ready;
+  return g.__vaylDb!.db;
 }
 
 export function dbKind(): "pglite" | "postgres" {

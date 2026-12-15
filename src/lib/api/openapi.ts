@@ -20,7 +20,7 @@ export function openApiSpec() {
       parameters: [
         ...params.map((name) => ({ name, in: "path", required: true, schema: { type: "string" } })),
         ...(inQuery ? Object.keys(rest).map((name) => ({ name, in: "query", required: false, schema: (restSchema.properties as Record<string, unknown>)?.[name] ?? {} })) : []),
-        { name: "X-Citewise-Project", in: "header", required: false, schema: { type: "string" } },
+        { name: "X-Vayl-Project", in: "header", required: false, schema: { type: "string" } },
         ...(op.write ? [{ name: "Idempotency-Key", in: "header", required: false, schema: { type: "string" } }] : []),
       ],
       ...(!inQuery && Object.keys(rest).length ? { requestBody: { content: { "application/json": { schema: restSchema } } } } : {}),
@@ -30,7 +30,7 @@ export function openApiSpec() {
   }
   return {
     openapi: "3.1.0",
-    info: { title: "Citewise API", version: "1.0.0", description: "AI search visibility: tracking, research, the plan, content, outreach, social and workflows. Every operation is also an MCP tool at /api/mcp." },
+    info: { title: "Vayl API", version: "1.0.0", description: "AI search visibility: tracking, research, the plan, content, outreach, social and workflows. Every operation is also an MCP tool at /api/mcp." },
     servers: [{ url: appUrl("/api") }],
     components: { securitySchemes: { bearer: { type: "http", scheme: "bearer", description: "sk_ followed by 64 hex characters, or an OAuth access token" } } },
     paths,

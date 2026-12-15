@@ -1,21 +1,27 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
-// Plex reads like a printed report, which is what the app shows: answers,
-// citations and counts. The mono carries every number.
-const sans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-plex-sans", display: "swap" });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex-mono", display: "swap" });
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans", display: "swap" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Citewise", template: "%s - Citewise" },
-  description: "See how AI assistants answer your buyers' questions, and what to change.",
+  metadataBase: new URL(process.env.APP_URL || "https://tryvayl.com"),
+  title: { default: "Vayl: see and change what AI says about your company", template: "%s | Vayl" },
+  description: "Vayl tracks how ChatGPT, Gemini, Google AI and other assistants answer your buyers' questions, finds the pages behind those answers, and drafts the fixes.",
+  openGraph: { siteName: "Vayl", type: "website" },
 };
+
+// Runs before first paint so a saved light theme never flashes dark.
+const THEME = `try{var t=localStorage.getItem("vayl-theme");if(t==="light")document.documentElement.dataset.theme="light"}catch(e){}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
-      <body className="min-h-dvh">{children}</body>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} suppressHydrationWarning>
+      <body className="min-h-dvh">
+        <script dangerouslySetInnerHTML={{ __html: THEME }} />
+        {children}
+      </body>
     </html>
   );
 }

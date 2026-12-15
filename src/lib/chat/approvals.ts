@@ -129,7 +129,7 @@ export async function decide(approvalId: string, who: { workspaceId: string; use
   if (!claimed.length) throw new ApprovalError("This request was already decided.");
 
   if (!approve) {
-    await db.insert(s.chatMessages).values({ id: id("msg"), threadId: t.id, role: "user", content: `Declined in Citewise: ${a.summary}` });
+    await db.insert(s.chatMessages).values({ id: id("msg"), threadId: t.id, role: "user", content: `Declined in Vayl: ${a.summary}` });
     return { ran: false as const };
   }
 
@@ -148,7 +148,7 @@ export async function decide(approvalId: string, who: { workspaceId: string; use
     output = toApiError(e).message;
   }
   await db.update(s.chatApprovals).set({ status: ok ? "done" : "failed", result: output.slice(0, 20_000) }).where(eq(s.chatApprovals.id, a.id));
-  await db.insert(s.chatMessages).values({ id: id("msg"), threadId: t.id, role: "user", content: `${ok ? "Approved in Citewise" : "Approved in Citewise, but it failed"}: ${a.summary}\n\n${fence(a.toolName, output.slice(0, 8000))}` });
+  await db.insert(s.chatMessages).values({ id: id("msg"), threadId: t.id, role: "user", content: `${ok ? "Approved in Vayl" : "Approved in Vayl, but it failed"}: ${a.summary}\n\n${fence(a.toolName, output.slice(0, 8000))}` });
   // The agent picks up from here and reports the result
   if (t.status !== "running" && t.status !== "stopping") {
     await db.update(s.chatThreads).set({ status: "running", error: null, updatedAt: new Date() }).where(eq(s.chatThreads.id, t.id));

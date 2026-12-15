@@ -68,7 +68,7 @@ export default async function Research({ params, searchParams }: { params: Promi
             {AGENTS.map((ag) => {
               const a = agents.find((x) => x.id === ag.id);
               return (
-                <section key={ag.id} className="bg-card border border-line rounded-[8px] p-4 grid gap-3 content-start">
+                <section key={ag.id} className="bg-card border border-line rounded-[4px] p-4 grid gap-3 content-start">
                   <div className="flex items-baseline justify-between gap-2">
                     <h2 className="text-[13px] font-medium">{ag.label}</h2>
                     <Link href={`/p/${projectId}/plan?kind=${KIND_OF[ag.id]}`} className="text-[12px] text-ink-2 hover:text-ink whitespace-nowrap">
@@ -99,7 +99,7 @@ export default async function Research({ params, searchParams }: { params: Promi
           </div>
 
           <div className="mt-4 grid xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 items-start">
-            <Panel title="Technical audit" meta={`${project.domain}, read as CitewiseBot`} pad={false}>
+            <Panel title="Technical audit" meta={`${project.domain}, read as VaylBot`} pad={false}>
               <table className="data-table">
                 <tbody>
                   {report.technical.map((c) => (

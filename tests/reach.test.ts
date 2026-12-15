@@ -8,7 +8,7 @@ import { isOptOutReply } from "@/lib/outreach/optout";
 const OPT_OUT_LINE = 'If you would rather not hear from me again, reply "unsubscribe" and I will stop.';
 import { measureSummary, type MeasureFacts } from "@/lib/workflows/summary";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "citewise-reach-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vayl-reach-"));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.VERCEL;

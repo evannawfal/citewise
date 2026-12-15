@@ -112,7 +112,7 @@ export async function runResearch(rid: string) {
         .orderBy(s.actions.rank)
         .limit(Number(process.env.AUTO_DRAFTS ?? 3));
       const { executeAction } = await import("@/lib/actions/execute");
-      for (const a of top) await executeAction(a.id, { mode: "agent", actor: "jam", auto: true }).catch((e) => console.warn("[research] auto-draft skipped:", e.message));
+      for (const a of top) await executeAction(a.id, { mode: "agent", actor: "vayl", auto: true }).catch((e) => console.warn("[research] auto-draft skipped:", e.message));
     }
   } catch (e) {
     console.error("[research] failed", e);
@@ -438,7 +438,7 @@ async function research(rid: string, ctx: ProjectContext): Promise<ResearchRepor
     topics: topicStats,
     notes: [
       `Read ${rows.length} answers from the last 30 days (${scored.length} to unbranded questions).`,
-      ctx.project.isDemo ? "Sample workspace: the site audit uses sample results." : `Audited ${ctx.ownedDomain} as CitewiseBot, following robots.txt.`,
+      ctx.project.isDemo ? "Sample workspace: the site audit uses sample results." : `Audited ${ctx.ownedDomain} as VaylBot, following robots.txt.`,
       llmAvailable() && !ctx.project.isDemo ? "Titles and missing-claim details were refined by the analysis model; gaps and ranks come from the rules above." : "Rule-based research: no analysis model was used.",
     ],
   };
@@ -679,7 +679,7 @@ function isRedditUrl(url: string | null | undefined) {
 
 async function redditThreadState(url: string, names: string[]): Promise<"open" | "answered" | "closed"> {
   const { safeFetch } = await import("@/lib/net");
-  const res = await safeFetch(url.replace(/\/?(\?.*)?$/, "/.json?limit=200"), { headers: { "user-agent": `CitewiseBot/1.0 (+${process.env.APP_URL ?? ""})` }, signal: AbortSignal.timeout(10_000) });
+  const res = await safeFetch(url.replace(/\/?(\?.*)?$/, "/.json?limit=200"), { headers: { "user-agent": `VaylBot/1.0 (+${process.env.APP_URL ?? ""})` }, signal: AbortSignal.timeout(10_000) });
   if (!res.ok) throw new Error(String(res.status));
   const j = (await res.json()) as { data: { children: { data: { locked?: boolean; archived?: boolean } }[] } }[];
   const post = j[0]?.data.children[0]?.data;

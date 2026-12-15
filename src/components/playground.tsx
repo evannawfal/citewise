@@ -25,13 +25,13 @@ export function Playground({ ops, projectId, apiBase }: { ops: OpInfo[]; project
     for (const [k, v] of Object.entries(body)) if (path.includes(`{${k}}`)) path = path.replace(`{${k}}`, encodeURIComponent(String(v)));
     const rest = Object.fromEntries(Object.entries(body).filter(([k]) => !op.path.includes(`{${k}}`)));
     const qs = op.method === "GET" && Object.keys(rest).length ? `?${new URLSearchParams(rest as Record<string, string>)}` : "";
-    return [`curl -X ${op.method} "${apiBase}${path}${qs}"`, `  -H "Authorization: Bearer $CITEWISE_KEY"`, `  -H "X-Citewise-Project: ${projectId}"`, ...(op.method !== "GET" && Object.keys(rest).length ? [`  -H "Content-Type: application/json"`, `  -d '${JSON.stringify(rest)}'`] : [])].join(" \\\n");
+    return [`curl -X ${op.method} "${apiBase}${path}${qs}"`, `  -H "Authorization: Bearer $VAYL_KEY"`, `  -H "X-Vayl-Project: ${projectId}"`, ...(op.method !== "GET" && Object.keys(rest).length ? [`  -H "Content-Type: application/json"`, `  -d '${JSON.stringify(rest)}'`] : [])].join(" \\\n");
   }, [input, op, apiBase, projectId]);
 
   return (
     <div className="grid lg:grid-cols-[260px_minmax(0,1fr)] gap-4">
       <div className="grid gap-2 content-start">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter operations" className="h-8 rounded-[6px] border border-line-strong px-2.5 text-[13px]" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter operations" className="h-8 rounded-[3px] border border-line-strong px-2.5 text-[13px]" />
         <ul className="max-h-[480px] overflow-y-auto grid gap-px">
           {shown.map((o) => (
             <li key={o.name}>
@@ -60,7 +60,7 @@ export function Playground({ ops, projectId, apiBase }: { ops: OpInfo[]; project
             {op.description}
           </p>
         </div>
-        <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={8} spellCheck={false} className="font-mono text-[12px] leading-[18px] rounded-[6px] border border-line-strong p-2.5 bg-card" aria-label="Input JSON" />
+        <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={8} spellCheck={false} className="font-mono text-[12px] leading-[18px] rounded-[3px] border border-line-strong p-2.5 bg-card" aria-label="Input JSON" />
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -76,7 +76,7 @@ export function Playground({ ops, projectId, apiBase }: { ops: OpInfo[]; project
                 setBusy(false);
               }
             }}
-            className="h-8 px-3 rounded-[6px] bg-accent text-white text-[13px] font-medium hover:bg-accent-ink disabled:opacity-60"
+            className="h-8 px-3 rounded-[3px] bg-accent text-on-accent text-[13px] font-medium hover:bg-accent-ink disabled:opacity-60"
           >
             {busy ? "Running" : op.write ? "Run (makes changes)" : "Run"}
           </button>
@@ -86,10 +86,10 @@ export function Playground({ ops, projectId, apiBase }: { ops: OpInfo[]; project
             </span>
           )}
         </div>
-        {out && <pre className="font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[6px] overflow-auto max-h-[420px]">{JSON.stringify(out.body, null, 2)}</pre>}
+        {out && <pre className="font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[3px] overflow-auto max-h-[420px]">{JSON.stringify(out.body, null, 2)}</pre>}
         <details>
           <summary className="text-[12px] text-ink-2 cursor-pointer">curl</summary>
-          <pre className="mt-2 font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[6px] overflow-x-auto">{curl}</pre>
+          <pre className="mt-2 font-mono text-[11px] leading-[16px] bg-raised p-3 rounded-[3px] overflow-x-auto">{curl}</pre>
         </details>
       </div>
     </div>

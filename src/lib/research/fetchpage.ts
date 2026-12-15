@@ -1,7 +1,7 @@
 import * as cheerio from "cheerio";
 import { assertPublicUrl, safeFetch } from "@/lib/net";
 
-export const BOT_UA = `CitewiseBot/1.0 (+${process.env.APP_URL ?? "http://localhost:3000"}/bot)`;
+export const BOT_UA = `VaylBot/1.0 (+${process.env.APP_URL ?? "http://localhost:3000"}/bot)`;
 
 export type FetchedPage = {
   url: string;
@@ -104,7 +104,7 @@ export async function getRobots(origin: string): Promise<Robots> {
 export async function fetchPage(url: string): Promise<FetchedPage | { url: string; blocked: true; reason: string }> {
   const u = new URL(url);
   const robots = await getRobots(u.origin);
-  if (!robotsAllows(robots, "CitewiseBot", u.pathname + u.search)) return { url, blocked: true, reason: "robots.txt disallows CitewiseBot" };
+  if (!robotsAllows(robots, "VaylBot", u.pathname + u.search)) return { url, blocked: true, reason: "robots.txt disallows VaylBot" };
   const { res, body, ms } = await fetchText(url);
   const type = res.headers.get("content-type") ?? "";
   if (!type.includes("html")) return { url, blocked: true, reason: `Not an HTML page (${type || "no content type"})` };

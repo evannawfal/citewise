@@ -1,9 +1,9 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { handleInbound, replyInChannel, verifyDiscord } from "@/lib/channels";
 
-// Discord interactions endpoint for the /citewise command:
-//   /citewise ask question:<text>   talk to the agent
-//   /citewise link code:<CODE>      link this Discord account
+// Discord interactions endpoint for the /vayl command:
+//   /vayl ask question:<text>   talk to the agent
+//   /vayl link code:<CODE>      link this Discord account
 // Answers with a deferred response; the agent edits it when done.
 type Option = { name: string; value?: string; options?: Option[] };
 
@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
     const sub = body.data.options?.[0];
     const value = sub?.options?.[0]?.value ?? "";
     const text = sub?.name === "link" ? `link ${value}` : value;
-    if (!user || !text) return NextResponse.json({ type: 4, data: { content: "Usage: /citewise ask question:<text> or /citewise link code:<CODE>", flags: 64 } });
+    if (!user || !text) return NextResponse.json({ type: 4, data: { content: "Usage: /vayl ask question:<text> or /vayl link code:<CODE>", flags: 64 } });
     const meta = { interactionToken: body.token };
     after(async () => {
       const reply = await handleInbound({ channel: "discord", externalId: user.id, label: user.username, text, meta });

@@ -7,7 +7,7 @@ import crypto from "node:crypto";
 const isProduction = () => process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production";
 
 function derive(label: string, material: string) {
-  return crypto.createHash("sha256").update(`citewise:${label}:${material}`).digest("hex");
+  return crypto.createHash("sha256").update(`vayl:${label}:${material}`).digest("hex");
 }
 
 // Candidates in order of preference. The first one signs and encrypts;
@@ -22,7 +22,7 @@ function materials(): string[] {
   }
   if (!out.length) {
     if (isProduction()) throw new Error("SESSION_SECRET is not set. Add it to the deployment's environment variables.");
-    out.push("citewise-development-only");
+    out.push("vayl-development-only");
   }
   return out;
 }
@@ -39,7 +39,7 @@ function keys(): Buffer[] {
   const list: Buffer[] = [];
   const explicit = process.env.ENCRYPTION_KEY;
   if (explicit) list.push(crypto.createHash("sha256").update(explicit).digest());
-  for (const m of materials()) list.push(crypto.createHash("sha256").update(`citewise:encryption:${m}`).digest());
+  for (const m of materials()) list.push(crypto.createHash("sha256").update(`vayl:encryption:${m}`).digest());
   return list;
 }
 

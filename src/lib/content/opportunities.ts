@@ -7,7 +7,7 @@ import { CREDIT_COSTS } from "@/lib/plans";
 import { lintArticle, needsReview, articleJsonLd, type ArticleFields } from "./lint";
 
 // Opportunities are the new_page actions seen from the writing side. Either
-// the Citewise pipeline or an outside agent can write one, never both: a
+// the Vayl pipeline or an outside agent can write one, never both: a
 // claim is a lease with an expiry, taken with a conditional update so two
 // writers racing for the same page cannot both win.
 
@@ -89,7 +89,7 @@ export async function reportFailure(projectId: string, actionId: string, code: s
   await db.update(s.actions).set({ creationFailure: { code, message: message.slice(0, 500), at: new Date().toISOString() }, claimKind: null, claimedBy: null, claimExpiresAt: null, status: "suggested" }).where(and(eq(s.actions.id, actionId), eq(s.actions.projectId, projectId)));
 }
 
-// Everything an outside agent needs to write the page as Citewise would:
+// Everything an outside agent needs to write the page as Vayl would:
 // the buyer questions, the voice, the sources AI cites, where the file goes
 // and how to hand it back.
 export async function brief(projectId: string, actionId: string) {
@@ -124,7 +124,7 @@ export async function brief(projectId: string, actionId: string) {
 }
 
 // Store a revision with its lint findings and structured data.
-export async function storeRevision(contentId: string, article: ArticleFields, source: "jam" | "agent" | "user", extra: { instruction?: string | null; basisRevisionId?: string | null; plan?: (typeof s.contentRevisions.$inferInsert)["plan"]; sources?: { url: string; title?: string }[] } = {}) {
+export async function storeRevision(contentId: string, article: ArticleFields, source: "vayl" | "agent" | "user", extra: { instruction?: string | null; basisRevisionId?: string | null; plan?: (typeof s.contentRevisions.$inferInsert)["plan"]; sources?: { url: string; title?: string }[] } = {}) {
   const db = await getDb();
   const [c] = await db.select().from(s.content).where(eq(s.content.id, contentId));
   const ctx = await loadProjectContext(c.projectId);

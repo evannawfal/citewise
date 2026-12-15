@@ -24,7 +24,7 @@ export default function ProjectError({ error, retry }: { error: unknown; retry: 
         }
         action={
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => retry()} className="h-8 px-3 rounded-[6px] bg-accent text-white text-[13px] font-medium hover:bg-accent-ink">
+            <button type="button" onClick={() => retry()} className="h-8 px-3 rounded-[3px] bg-accent text-on-accent text-[13px] font-medium hover:bg-accent-ink">
               Try again
             </button>
             <ButtonLink href={`/p/${projectId}`}>Back to Overview</ButtonLink>

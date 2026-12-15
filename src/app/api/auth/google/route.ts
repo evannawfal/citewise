@@ -9,9 +9,9 @@ export async function GET(req: Request) {
   if (!id) return NextResponse.redirect(appUrl("/signin?error=Google%20sign-in%20is%20not%20configured"));
   const state = randomHex(16);
   const jar = await cookies();
-  jar.set("cw_oauth_state", state, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600, secure: process.env.NODE_ENV === "production" });
+  jar.set("vayl_oauth_state", state, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600, secure: process.env.NODE_ENV === "production" });
   const next = new URL(req.url).searchParams.get("next");
-  if (next && next.startsWith("/") && !next.startsWith("//")) jar.set("cw_next", next, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600, secure: process.env.NODE_ENV === "production" });
+  if (next && next.startsWith("/") && !next.startsWith("//")) jar.set("vayl_next", next, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 600, secure: process.env.NODE_ENV === "production" });
   const u = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   u.searchParams.set("client_id", id);
   u.searchParams.set("redirect_uri", appUrl("/api/auth/google/callback"));

@@ -12,7 +12,7 @@ const fmtDay = (d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-
 
 // The one main chart: visibility per day for the brand and its competitors.
 // Brand in the accent; competitors in neutral steps; direct labels at the end.
-const NEUTRALS = ["#33332e", "#8b8b82", "#9a6a4f", "#5d7385", "#a9a9a0", "#c3c3ba"];
+const NEUTRALS = ["var(--color-s2)", "var(--color-s3)", "var(--color-s4)", "var(--color-s5)", "var(--color-s6)"];
 
 export function TrendChart({ data, series, marks = [] }: { data: Record<string, number | string>[]; series: Series[]; marks?: TrendMark[] }) {
   if (data.length < 2) {
@@ -22,7 +22,7 @@ export function TrendChart({ data, series, marks = [] }: { data: Record<string, 
       </div>
     );
   }
-  const colored = series.map((s, i) => ({ ...s, color: s.isBrand ? "#a37800" : NEUTRALS[(i - 1 + NEUTRALS.length) % NEUTRALS.length] }));
+  const colored = series.map((s, i) => ({ ...s, color: s.isBrand ? "var(--color-s1)" : NEUTRALS[(i - 1 + NEUTRALS.length) % NEUTRALS.length] }));
   const last = data[data.length - 1];
   // Chart days are the only x positions, so a fix lands on the first day the
   // chart has at or after it. Fixes before the charted window are left off.
@@ -39,24 +39,24 @@ export function TrendChart({ data, series, marks = [] }: { data: Record<string, 
         <div className="h-[300px] flex-1 min-w-0">
           <ResponsiveContainer width="100%" height="100%">
             <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: -12 }}>
-              <CartesianGrid stroke="rgba(27,27,24,0.07)" vertical={false} />
+              <CartesianGrid stroke="var(--color-line)" vertical={false} />
               <XAxis
                 dataKey="date"
                 tickLine={false}
                 axisLine={false}
-                tick={{ fontSize: 11, fill: "#69695f", fontFamily: "var(--font-plex-mono)" }}
+                tick={{ fontSize: 11, fill: "var(--color-ink-3)", fontFamily: "var(--font-mono)" }}
                 tickFormatter={(d: string) => new Date(d + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
                 minTickGap={24}
               />
-              <YAxis tickLine={false} axisLine={false} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fontSize: 11, fill: "#69695f", fontFamily: "var(--font-plex-mono)" }} tickFormatter={(v) => `${v}%`} />
+              <YAxis tickLine={false} axisLine={false} domain={[0, 100]} ticks={[0, 25, 50, 75, 100]} tick={{ fontSize: 11, fill: "var(--color-ink-3)", fontFamily: "var(--font-mono)" }} tickFormatter={(v) => `${v}%`} />
               <Tooltip
-                cursor={{ stroke: "rgba(27,27,24,0.18)" }}
-                contentStyle={{ borderRadius: 10, border: "1px solid rgba(23,23,23,0.1)", boxShadow: "0 8px 24px rgba(0,0,0,0.06)", fontSize: 12 }}
+                cursor={{ stroke: "var(--color-line-strong)" }}
+                contentStyle={{ background: "var(--color-raised)", color: "var(--color-ink)", borderRadius: 4, border: "1px solid var(--color-line-strong)", boxShadow: "var(--shadow-pop)", fontSize: 12 }}
                 formatter={(v, name) => [`${v}%`, name]}
                 labelFormatter={(d) => `${new Date(String(d) + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })} (UTC)`}
               />
               {lineDays.map((d) => (
-                <ReferenceLine key={d} x={d} stroke="#6b6b62" strokeOpacity={lineDays.length > 8 ? 0.28 : 0.55} strokeDasharray="3 3" />
+                <ReferenceLine key={d} x={d} stroke="var(--color-ink-3)" strokeOpacity={lineDays.length > 8 ? 0.28 : 0.55} strokeDasharray="3 3" />
               ))}
               {colored
                 .slice()

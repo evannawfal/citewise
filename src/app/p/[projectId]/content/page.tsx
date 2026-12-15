@@ -106,7 +106,7 @@ export default async function Content({ params, searchParams }: { params: Promis
               </tbody>
             </table>
           ) : (
-            <Empty title={sp.view === "discarded" ? "Nothing discarded" : "No drafts yet"} body={<>New pages on the plan can be drafted by Citewise or by your own agent through the API.</>} />
+            <Empty title={sp.view === "discarded" ? "Nothing discarded" : "No drafts yet"} body={<>New pages on the plan can be drafted by Vayl or by your own agent through the API.</>} />
           )}
         </Panel>
 

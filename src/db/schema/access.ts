@@ -74,6 +74,23 @@ export const apiKeys = pgTable("api_keys", {
   createdAt: createdAt(),
 });
 
+// People asking to use Vayl. Approving one lets that address sign in.
+export const accessRequests = pgTable(
+  "access_requests",
+  {
+    id: text("id").primaryKey(),
+    email: text("email").notNull().unique(),
+    name: text("name").notNull(),
+    website: text("website").notNull(),
+    note: text("note"),
+    status: text("status").$type<"pending" | "approved" | "declined">().notNull().default("pending"),
+    decidedBy: text("decided_by"),
+    decidedAt: ts("decided_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("access_requests_status").on(t.status, t.createdAt)],
+);
+
 // ---------------------------------------------------------------------------
 // Teams: invite links and email invites (revocable)
 // ---------------------------------------------------------------------------

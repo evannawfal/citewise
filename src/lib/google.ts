@@ -64,7 +64,7 @@ export async function exchangeCode(code: string) {
 }
 
 export async function saveConnection(st: State, tokens: Awaited<ReturnType<typeof exchangeCode>>) {
-  if (!tokens.refresh_token) throw new Error("Google did not return a refresh token. Remove Citewise from your Google account's third-party access and connect again.");
+  if (!tokens.refresh_token) throw new Error("Google did not return a refresh token. Remove Vayl from your Google account's third-party access and connect again.");
   const db = await getDb();
   const cid = id("goo");
   await db.insert(s.googleConnections).values({

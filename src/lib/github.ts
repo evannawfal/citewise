@@ -10,7 +10,7 @@ async function gh<T>(d: Dest, path: string, init: RequestInit = {}): Promise<T> 
       authorization: `Bearer ${d.token}`,
       accept: "application/vnd.github+json",
       "x-github-api-version": "2022-11-28",
-      "user-agent": "Citewise",
+      "user-agent": "Vayl",
       ...(init.body ? { "content-type": "application/json" } : {}),
     },
     signal: AbortSignal.timeout(20_000),

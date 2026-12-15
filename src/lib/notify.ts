@@ -134,7 +134,7 @@ export async function deliver(notificationId: string, webhookId: string) {
   const href = n.href ? appUrl(n.href) : appUrl();
   let body: string;
   if (h.kind === "slack") {
-    body = JSON.stringify({ text: `*${n.title}*\n${n.message}\n<${href}|Open in Citewise>` });
+    body = JSON.stringify({ text: `*${n.title}*\n${n.message}\n<${href}|Open in Vayl>` });
   } else {
     body = JSON.stringify({
       event: "notification",
@@ -149,11 +149,11 @@ export async function deliver(notificationId: string, webhookId: string) {
     });
   }
   const ts = Math.floor(Date.now() / 1000);
-  const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "Citewise-Webhooks/1.0" };
+  const headers: Record<string, string> = { "content-type": "application/json", "user-agent": "Vayl-Webhooks/1.0" };
   if (h.kind === "custom") {
-    headers["x-citewise-webhook-id"] = h.id;
-    headers["x-citewise-timestamp"] = String(ts);
-    headers["x-citewise-signature"] = sign(h.signingSecret, ts, body);
+    headers["x-vayl-webhook-id"] = h.id;
+    headers["x-vayl-timestamp"] = String(ts);
+    headers["x-vayl-signature"] = sign(h.signingSecret, ts, body);
   }
   const res = await safeFetch(h.url, { method: "POST", headers, body, signal: AbortSignal.timeout(10_000), httpsOnly: true, maxRedirects: 0 });
   await db.update(s.webhooks).set({ lastStatus: res.status, lastDeliveredAt: new Date() }).where(eq(s.webhooks.id, h.id));
@@ -186,7 +186,7 @@ export async function flushOutbox() {
   for (const items of groups.values()) {
     const { workspaceId, userId, channel } = items[0].o;
     const ids = items.map((i) => i.o.id);
-    const title = items.length === 1 ? items[0].n.title : `${items.length} updates from Citewise`;
+    const title = items.length === 1 ? items[0].n.title : `${items.length} updates from Vayl`;
     const lines = items.map((i) => ({ title: i.n.title, message: i.n.message, href: i.n.href ? appUrl(i.n.href) : null }));
     try {
       await sendToPerson({ workspaceId, userId, channel }, { title, lines });

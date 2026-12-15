@@ -37,6 +37,7 @@ describe("env list", () => {
 
 describe("checkEnv", () => {
   const prod = {
+  ACCESS_ADMINS: "admin@example.com",
     VERCEL_ENV: "production",
     DATABASE_URL: "postgres://u:p@host/db",
     APP_URL: "https://example.com",

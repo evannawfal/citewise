@@ -147,11 +147,11 @@ export async function runDelivery(deliveryId: string) {
       const root = (d.contentRoot ?? "content/blog").replace(/^\/|\/$/g, "");
       const fm = { ...rev.frontmatter, ...(rev.jsonLd.length ? { jsonLd: JSON.stringify(rev.jsonLd) } : {}) };
       const pr = await github.openPullRequest(dest, {
-        branch: `citewise/${c.slug.slice(0, 50)}-${dl.id.slice(-6)}`,
+        branch: `vayl/${c.slug.slice(0, 50)}-${dl.id.slice(-6)}`,
         files: [{ path: `${root}/${c.slug}.${d.format ?? "md"}`, content: renderMarkdownFile({ frontmatter: fm, bodyMarkdown: rev.bodyMarkdown }, c.title) }],
         title: `New page: ${c.title}`,
         body: [
-          "Drafted by Citewise from AI-answer evidence. Nothing goes live until this is merged.",
+          "Drafted by Vayl from AI-answer evidence. Nothing goes live until this is merged.",
           rev.findings.length ? `\nLinter findings:\n${rev.findings.map((f) => `- ${f.severity === "blocking" ? "**Fix:**" : "Note:"} ${f.message}`).join("\n")}` : "",
           `\nClaims to verify before merging:\n${(rev.plan?.claimsToCheck ?? []).map((x) => `- [ ] ${x}`).join("\n") || "- none listed"}`,
           rev.jsonLd.length ? "\nStructured data (Article, Organization, WebSite, FAQPage where it fits) is in the jsonLd front matter field." : "",

@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { findMatches, rankCompanies } from "@/lib/analyzer/match";
 import { demandWeight, placesFor } from "@/lib/metrics";
 
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "citewise-mkt-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vayl-mkt-"));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.VERCEL;

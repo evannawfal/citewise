@@ -6,7 +6,7 @@ import { id, randomHex, sha256 } from "@/lib/ids";
 import { DEFAULT_PLAN } from "@/lib/plans";
 import * as credits from "@/lib/credits";
 
-export const SESSION_COOKIE = "cw_session";
+export const SESSION_COOKIE = "vayl_session";
 const SESSION_DAYS = 30;
 
 export const googleConfigured = () => !!(process.env.AUTH_GOOGLE_ID && process.env.AUTH_GOOGLE_SECRET);
@@ -25,13 +25,14 @@ export async function findOrCreateUser(email: string, name?: string | null) {
   return { ...user, createdAt: new Date() };
 }
 
-export async function ensureWorkspace(userId: string, name: string) {
+export async function ensureWorkspace(userId: string, name: string, opts: { team?: boolean } = {}) {
   const db = await getDb();
   const [m] = await db.select().from(s.memberships).where(eq(s.memberships.userId, userId)).limit(1);
   if (m) return m.workspaceId;
-  // Team mode: everyone who gets past the site password shares the first
-  // workspace, so the whole team sees the same projects.
-  if (process.env.TEAM_WORKSPACE === "1") {
+  // Team mode: the team shares the first workspace, so everyone on it sees
+  // the same projects. Only for callers that know the person is on the team:
+  // an approved outsider must never land here.
+  if (opts.team && process.env.TEAM_WORKSPACE === "1") {
     const [first] = await db.select().from(s.workspaces).orderBy(s.workspaces.createdAt).limit(1);
     if (first) {
       await db.insert(s.memberships).values({ workspaceId: first.id, userId, role: "admin" }).onConflictDoNothing();
@@ -45,9 +46,9 @@ export async function ensureWorkspace(userId: string, name: string) {
   return wid;
 }
 
-export async function createSession(userId: string) {
+export async function createSession(userId: string, opts: { team?: boolean } = {}) {
   const db = await getDb();
-  const workspaceId = await ensureWorkspace(userId, "My workspace");
+  const workspaceId = await ensureWorkspace(userId, "My workspace", opts);
   const sid = randomHex(32);
   await db.insert(s.sessions).values({ id: sha256(sid), userId, workspaceId, expiresAt: new Date(Date.now() + SESSION_DAYS * 86_400_000) });
   const jar = await cookies();

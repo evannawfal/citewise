@@ -161,7 +161,7 @@ async function reviseArticle(c: typeof s.content.$inferSelect, instruction: stri
     await storeRevision(
       c.id,
       { title: rev.frontmatter.title ?? c.title, metaDescription: rev.frontmatter.description ?? null, slug: rev.frontmatter.slug ?? c.slug, keywords: kw ? kw.split(",").map((k) => k.trim()).filter(Boolean) : [], bodyMarkdown: body },
-      "jam",
+      "vayl",
       { instruction, basisRevisionId: rev.id, plan: rev.plan, sources: rev.sources },
     );
     await credits.charge(ctx.project.workspaceId, cost, "Article, edit requested", c.id);
@@ -235,12 +235,12 @@ export async function writeArticle(contentId: string, opts: { mode: "agent" | "o
     await storeRevision(
       c.id,
       { title: plan.title, metaDescription: plan.description.slice(0, 160), slug: slugify(plan.title), keywords: [], bodyMarkdown: body.trim() },
-      "jam",
+      "vayl",
       { instruction: opts.instruction ?? null, plan: articlePlan, sources: (action?.evidence.urls ?? []).slice(0, 12).map((url) => ({ url })) },
     );
     if (action) await db.update(s.actions).set({ claimKind: null, claimedBy: null, claimExpiresAt: null }).where(eq(s.actions.id, action.id));
     await credits.charge(ctx.project.workspaceId, cost, opts.mode === "agent" ? "Article, researched and written" : "Article, quick draft", c.id);
-    if (action) await db.insert(s.actionEvents).values({ id: id("aev"), actionId: action.id, kind: "drafted", actor: "jam", note: `Draft "${plan.title}" ready for review` });
+    if (action) await db.insert(s.actionEvents).values({ id: id("aev"), actionId: action.id, kind: "drafted", actor: "vayl", note: `Draft "${plan.title}" ready for review` });
     await notify({ workspaceId: ctx.project.workspaceId, projectId: ctx.project.id, category: "action_required", eventType: "geo.content.drafted", title: "A draft is ready", message: plan.title, href: `/p/${ctx.project.id}/content/${c.id}` });
   } catch (e) {
     if (action) await db.update(s.actions).set({ claimKind: null, claimedBy: null, claimExpiresAt: null, creationFailure: { code: (e as Error).name === "InsufficientCreditsError" ? "insufficient_credits" : "failed", message: (e as Error).message.slice(0, 300), at: new Date().toISOString() } }).where(eq(s.actions.id, action.id));

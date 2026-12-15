@@ -40,7 +40,7 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# citewise local state and scratch files
+# vayl local state and scratch files
 /.data
 *.log
 .cj

@@ -1,55 +1,128 @@
 @import "tailwindcss";
 
-/* A fact-checker's desk: black ink on plain paper, and a yellow highlighter
-   for the one thing on a screen that is yours (your name in an answer, your
-   row, the page you are on). Actions are ink, never colored. */
+/* Dark by default, with a light palette for people who switch. The yellow
+   highlighter marks what is yours (your name in an answer, your row, the
+   page you are on). Actions are off-white or ink, never colored. */
 
 @theme inline {
-  --font-sans: var(--font-plex-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  /* Paper and ink. A trace of warmth, not cream. */
-  --color-page: #f6f6f3;
-  --color-card: #ffffff;
-  --color-raised: #efefeb;
-  --color-sunken: #e9e9e4;
-  --color-rail: #eeeee9;
-  --color-ink: #1b1b18;
-  --color-ink-2: #4e4e47;
-  --color-ink-3: #69695f;
-  --color-line: rgb(27 27 24 / 0.09);
-  --color-line-strong: rgb(27 27 24 / 0.17);
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-raised: var(--raised);
+  --color-sunken: var(--sunken);
+  --color-rail: var(--rail);
+  --color-hover: var(--hover);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
 
-  /* The primary action, selection and focus are ink */
-  --color-accent: #1b1b18;
-  --color-accent-ink: #000000;
-  --color-accent-soft: #fbf0b6;
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
 
-  /* The highlighter */
   --color-mark: #f7d94c;
-  --color-mark-soft: #fcf2c2;
-  --color-mark-strong: #c99a00;
-  --color-mark-ink: #6b5100;
+  --color-mark-soft: var(--mark-soft);
+  --color-mark-strong: var(--mark-strong);
+  --color-mark-ink: var(--mark-ink);
 
-  --color-pos: #1d6b3a;
-  --color-neg: #b3261e;
-  --color-warn: #8a4b0b;
-  --color-warn-soft: #f8ecdd;
-  --color-neg-soft: #f9e7e5;
+  --color-pos: var(--pos);
+  --color-pos-soft: var(--pos-soft);
+  --color-neg: var(--neg);
+  --color-neg-soft: var(--neg-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
 
-  /* Chart series: the brand in deep ochre, competitors in ink and grey
-     steps, two muted hues only when series must be told apart */
-  --color-s1: #a37800;
-  --color-s2: #33332e;
-  --color-s3: #8b8b82;
-  --color-s4: #9a6a4f;
-  --color-s5: #5d7385;
-  --color-s6: #c3c3ba;
+  /* Chart series: the brand first, competitors in neutral steps, two muted
+     hues for when series must be told apart */
+  --color-s1: var(--s1);
+  --color-s2: var(--s2);
+  --color-s3: var(--s3);
+  --color-s4: var(--s4);
+  --color-s5: var(--s5);
+  --color-s6: var(--s6);
+
+  --shadow-pop: var(--pop);
 }
 
 :root {
+  color-scheme: dark;
+  --page: #161513;
+  --card: #1c1b19;
+  --raised: #262421;
+  --sunken: #302e2a;
+  --rail: #121110;
+  --hover: #211f1d;
+  --ink: #ece9e1;
+  --ink-2: #b0aca2;
+  --ink-3: #96928a;
+  --line: rgb(236 233 225 / 0.09);
+  --line-strong: rgb(236 233 225 / 0.19);
+  --accent: #ece9e1;
+  --accent-hover: #ffffff;
+  --on-accent: #1b1b18;
+  --mark-soft: #38321a;
+  --mark-strong: #c9ab2e;
+  --mark-ink: #f3dc78;
+  --mark-band: #f7d94c;
+  /* Under the text on dark: light letters cannot sit on full yellow */
+  --band-from: 88%;
+  --band-to: 98%;
+  --pos: #6cc58d;
+  --pos-soft: #1b2c21;
+  --neg: #f2867c;
+  --neg-soft: #371f1c;
+  --warn: #e2a65a;
+  --warn-soft: #33271a;
+  --s1: #f7d94c;
+  --s2: #d8d4ca;
+  --s3: #8d897f;
+  --s4: #c08a6c;
+  --s5: #86a0b4;
+  --s6: #605d56;
+  --pop: 0 12px 32px rgb(0 0 0 / 0.45);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-snap: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --page: #f6f6f3;
+  --card: #ffffff;
+  --raised: #efefeb;
+  --sunken: #e6e6e0;
+  --rail: #eeeee9;
+  --hover: #fafaf7;
+  --ink: #1b1b18;
+  --ink-2: #4e4e47;
+  --ink-3: #69695f;
+  --line: rgb(27 27 24 / 0.1);
+  --line-strong: rgb(27 27 24 / 0.2);
+  --accent: #1b1b18;
+  --accent-hover: #000000;
+  --on-accent: #ffffff;
+  --mark-soft: #fcf2c2;
+  --mark-strong: #c99a00;
+  --mark-ink: #6b5100;
+  --mark-band: #f7d94c;
+  --band-from: 52%;
+  --band-to: 92%;
+  --pos: #1d6b3a;
+  --pos-soft: #e7f1e9;
+  --neg: #b3261e;
+  --neg-soft: #f9e7e5;
+  --warn: #8a4b0b;
+  --warn-soft: #f8ecdd;
+  --s1: #a37800;
+  --s2: #33332e;
+  --s3: #8b8b82;
+  --s4: #9a6a4f;
+  --s5: #5d7385;
+  --s6: #c3c3ba;
+  --pop: 0 8px 24px rgb(27 27 24 / 0.1);
 }
 
 html {
@@ -75,19 +148,19 @@ h1, h2, h3 {
 
 ::selection {
   background: var(--color-mark);
-  color: var(--color-ink);
+  color: #1b1b18;
 }
 
 :focus-visible {
   outline: 2px solid var(--color-ink);
   outline-offset: 2px;
-  border-radius: 4px;
+  border-radius: 2px;
 }
 
 /* The highlighter stroke: a band over the lower part of the text, like a
    marker pass. Used for what is yours, and nowhere else. */
 .hl {
-  background-image: linear-gradient(transparent 52%, var(--color-mark) 52%, var(--color-mark) 90%, transparent 90%);
+  background-image: linear-gradient(transparent var(--band-from), var(--mark-band) var(--band-from), var(--mark-band) var(--band-to), transparent var(--band-to));
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   padding: 0 2px;
@@ -124,7 +197,7 @@ h1, h2, h3 {
   transition: background-color 120ms var(--ease-snap);
 }
 .data-table tbody tr:hover {
-  background: #fafaf7;
+  background: var(--color-hover);
 }
 .data-table tr:last-child td {
   border-bottom: 0;
@@ -149,14 +222,14 @@ h1, h2, h3 {
   padding: 0 1px;
 }
 .answer-prose mark[data-brand="true"] {
-  background-image: linear-gradient(transparent 45%, var(--color-mark) 45%, var(--color-mark) 92%, transparent 92%);
+  background-image: linear-gradient(transparent var(--band-from), var(--mark-band) var(--band-from), var(--mark-band) var(--band-to), transparent var(--band-to));
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   font-weight: 500;
 }
 .answer-prose mark[data-brand="false"] {
   text-decoration: underline;
-  text-decoration-color: #9b9b92;
+  text-decoration-color: var(--color-ink-3);
   text-decoration-thickness: 1.5px;
   text-underline-offset: 3px;
 }
@@ -184,6 +257,62 @@ h1, h2, h3 {
 .md th { text-align: left; font-weight: 500; color: var(--color-ink-3); font-size: 12px; padding: 6px 12px 6px 0; border-bottom: 1px solid var(--color-line-strong); white-space: nowrap; }
 .md td { padding: 6px 12px 6px 0; border-bottom: 1px solid var(--color-line); vertical-align: top; }
 .md .verify { background: var(--color-warn-soft); color: var(--color-warn); border-radius: 3px; padding: 0 4px; font-size: 12px; }
+
+/* Public site: content sits in a dashed frame with a fine grid in the
+   gutters and small squares where the frame lines cross. */
+.site-frame {
+  position: relative;
+  width: min(1280px, 100% - 32px);
+  margin-inline: auto;
+  border-inline: 1px dashed var(--color-line-strong);
+}
+.site-gutter {
+  background-image:
+    linear-gradient(to right, var(--color-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--color-line) 1px, transparent 1px);
+  background-size: 8px 8px;
+  background-position: center top;
+}
+.site-rule { border-top: 1px dashed var(--color-line-strong); }
+.site-corner::before,
+.site-corner::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--color-ink-3);
+  background: var(--color-page);
+  z-index: 1;
+}
+.site-corner::before { left: -4px; }
+.site-corner::after { right: -4px; }
+
+/* A covered line of an answer. Your own line is uncovered by the marker. */
+.covered {
+  display: inline-block;
+  height: 0.62em;
+  border-radius: 1px;
+  background: var(--color-sunken);
+  vertical-align: middle;
+}
+.uncover {
+  background-image: linear-gradient(var(--color-mark), var(--color-mark));
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  color: #1b1b18;
+  padding: 1px 5px;
+  margin: 0 -2px;
+  animation: uncover 700ms var(--ease-out) 350ms backwards;
+}
+@keyframes uncover {
+  from { background-size: 0% 100%; color: transparent; }
+}
+
+.faq summary { list-style: none; cursor: pointer; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq details[open] .faq-sign { transform: rotate(45deg); }
+.faq-sign { transition: transform 160ms var(--ease-snap); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

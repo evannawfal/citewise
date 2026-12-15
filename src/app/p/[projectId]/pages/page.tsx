@@ -58,7 +58,7 @@ export default async function Pages({ params, searchParams }: { params: Promise<
                   {rows.slice(0, 300).map((p) => (
                     <tr key={p.id}>
                       <td className="max-w-[420px]">
-                        <a href={p.url} target="_blank" rel="noreferrer" className="hover:underline underline-offset-4 break-all">
+                        <a href={p.url} target="_blank" rel="noreferrer" className="hover:underline underline-offset-4 inline-block min-w-[200px] break-all">
                           {p.url.replace(/^https?:\/\//, "")}
                         </a>
                         {p.title && <div className="text-[12px] text-ink-3 truncate">{p.title}</div>}

@@ -7,7 +7,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 // the model: it waits as an approval, and only the thread's owner (or an
 // admin) can let it through, once. Runs on a throwaway embedded database
 // with the model step stubbed.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "citewise-apr-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vayl-apr-"));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.VERCEL;
@@ -100,8 +100,8 @@ describe("approval summaries say what will happen", () => {
 
     const [action] = await db.select({ id: s.actions.id, title: s.actions.title }).from(s.actions).where(eq(s.actions.projectId, pid)).limit(1);
     if (action) {
-      const run = await describeApproval(wid, tool("create_action_execution", "Have Citewise do an action. More text.", "about 10 to 65 credits"), { actionId: action.id, mode: "one_shot" });
-      expect(run).toBe(`Spend credits. Have Citewise do an action. Cost: about 10 to 65 credits. Plan item: "${action.title}", mode: one_shot.`);
+      const run = await describeApproval(wid, tool("create_action_execution", "Have Vayl do an action. More text.", "about 10 to 65 credits"), { actionId: action.id, mode: "one_shot" });
+      expect(run).toBe(`Spend credits. Have Vayl do an action. Cost: about 10 to 65 credits. Plan item: "${action.title}", mode: one_shot.`);
     }
 
     const send = await describeApproval(wid, tool("approve_campaign_messages", "Approve drafts for sending."), { campaignId: "cmp_missing", messageIds: ["a", "b", "c"], all: false });

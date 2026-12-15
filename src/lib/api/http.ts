@@ -9,12 +9,12 @@ import { randomHex } from "@/lib/ids";
 const WINDOW_S = 10;
 const LIMITS = { read: 100, write: 20, public: 10 };
 
-export async function rateLimit(key: string, kind: boolean | keyof typeof LIMITS) {
+export async function rateLimit(key: string, kind: boolean | keyof typeof LIMITS, windowS = WINDOW_S) {
   const k = kind === true ? "write" : kind === false ? "read" : kind;
   const limit = LIMITS[k];
   const now = Math.floor(Date.now() / 1000);
-  const win = now - (now % WINDOW_S);
-  const reset = win + WINDOW_S - now;
+  const win = now - (now % windowS);
+  const reset = win + windowS - now;
   try {
     const db = await getDb();
     const [row] = await db
@@ -66,7 +66,7 @@ export async function idemFinish(key: string, status: number, body: unknown) {
 export async function purgeLimits() {
   const db = await getDb();
   const now = Math.floor(Date.now() / 1000);
-  await db.delete(s.rateLimits).where(lt(s.rateLimits.windowStart, now - 3600));
+  await db.delete(s.rateLimits).where(lt(s.rateLimits.windowStart, now - 7200));
   await db.delete(s.idempotencyKeys).where(lt(s.idempotencyKeys.createdAt, new Date(Date.now() - 86_400_000)));
 }
 

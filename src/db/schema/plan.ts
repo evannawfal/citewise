@@ -133,7 +133,7 @@ export type ArticlePlan = { title: string; angle: string; audience: string; outl
 export const contentRevisions = pgTable("content_revisions", {
   id: text("id").primaryKey(),
   contentId: text("content_id").notNull().references(() => content.id, { onDelete: "cascade" }),
-  source: text("source").$type<"jam" | "agent" | "user">().notNull(),
+  source: text("source").$type<"vayl" | "agent" | "user">().notNull(),
   instruction: text("instruction"),
   plan: jsonb("plan").$type<ArticlePlan>(),
   frontmatter: jsonb("frontmatter").$type<Record<string, string>>().notNull().default({}),

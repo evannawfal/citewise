@@ -88,7 +88,7 @@ export const STEPS: Record<string, StepDef> = {
   },
   draft_top_pages: {
     label: "Draft top new pages",
-    description: "Have Citewise write the highest-ranked new pages on the plan (about 65 credits each). Drafts wait for review.",
+    description: "Have Vayl write the highest-ranked new pages on the plan (about 65 credits each). Drafts wait for review.",
     config: z.object({ count: z.number().optional() }),
     run: async (c, cfg) => {
       const { planBatch } = await import("@/lib/content/opportunities");
@@ -153,7 +153,7 @@ export const STEPS: Record<string, StepDef> = {
   },
   agent_task: {
     label: "Ask the agent",
-    description: "Give the Citewise agent a task in plain words; the step waits for its reply.",
+    description: "Give the Vayl agent a task in plain words; the step waits for its reply.",
     config: z.object({ prompt: z.string() }),
     run: async (c, cfg) => {
       const db = await getDb();
@@ -173,7 +173,7 @@ export const STEPS: Record<string, StepDef> = {
   },
   approval: {
     label: "Wait for approval",
-    description: "Pause until someone approves the run in Citewise.",
+    description: "Pause until someone approves the run in Vayl.",
     config: z.object({ message: z.string().optional() }),
     run: async () => ({ done: true, summary: "Approved" }),
   },

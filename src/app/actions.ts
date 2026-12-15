@@ -1,7 +1,9 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { z } from "zod";
+import { GATE_COOKIE, validGateCookie } from "@/lib/gate";
 import { createSession, destroySession, emailSignInAllowed, findOrCreateUser, requireSession } from "@/lib/auth";
 import { suggestSetup, type SetupSuggestionT } from "@/lib/services/onboarding";
 import { createDemoProject, createProject } from "@/lib/services/projects";
@@ -9,10 +11,12 @@ import { createRun } from "@/lib/scans";
 
 export async function signInWithEmail(_: unknown, fd: FormData) {
   if (!emailSignInAllowed()) return { error: "Email sign-in is turned off on this server." };
+  // /signin is public, so the team password is checked here and not by the proxy
+  if (!(await validGateCookie((await cookies()).get(GATE_COOKIE)?.value))) return { error: "Enter the team password first." };
   const email = String(fd.get("email") ?? "").trim();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { error: "Enter a valid email address." };
   const user = await findOrCreateUser(email, String(fd.get("name") ?? "") || null);
-  await createSession(user.id);
+  await createSession(user.id, { team: true });
   redirect(safeNext(String(fd.get("next") ?? "")));
 }
 

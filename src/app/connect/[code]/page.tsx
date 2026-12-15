@@ -17,6 +17,7 @@ async function approveAction(code: string, fd: FormData) {
 
 async function denyAction(code: string) {
   "use server";
+  if (!(await getSession())) redirect(`/signin?next=/connect/${code}`);
   await deny(code);
   redirect(`/connect/${code}`);
 }
@@ -42,7 +43,7 @@ export default async function Connect({ params }: { params: Promise<{ code: stri
         ) : (
           <>
             <div>
-              <h1 className="text-[22px] leading-[28px] font-medium">An agent wants to set up Citewise</h1>
+              <h1 className="text-[22px] leading-[28px] font-medium">An agent wants to set up Vayl</h1>
               <p className="text-[13px] text-ink-2 mt-1">
                 Code <span className="font-mono">{row.userCode}</span>. Check that it matches what your agent shows. Approving creates this project in your workspace and gives the agent an API key, which you can revoke under Developer.
               </p>
@@ -64,7 +65,7 @@ export default async function Connect({ params }: { params: Promise<{ code: stri
             <form action={approveAction.bind(null, code)} className="grid gap-3">
               <label className="grid gap-1.5">
                 <span className="text-[12px] font-medium text-ink-2">Prompts to track, one per line</span>
-                <textarea name="prompts" rows={Math.min(14, Math.max(4, prompts.length + 1))} defaultValue={prompts.join("\n")} className="w-full rounded-[6px] border border-line-strong bg-card px-2.5 py-2 text-[13px] leading-[20px]" />
+                <textarea name="prompts" rows={Math.min(14, Math.max(4, prompts.length + 1))} defaultValue={prompts.join("\n")} className="w-full rounded-[3px] border border-line-strong bg-card px-2.5 py-2 text-[13px] leading-[20px]" />
               </label>
               <div className="flex justify-end gap-2">
                 <SubmitButton variant="ghost" formAction={denyAction.bind(null, code)}>

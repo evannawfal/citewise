@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 
 // A scan through the DataForSEO task queue: submit, poll while pending, poll
 // when ready, then the run is finalized. Runs on a throwaway embedded database.
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "citewise-dfs-"));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vayl-dfs-"));
 process.env.PGLITE_DIR = dir;
 delete process.env.DATABASE_URL;
 delete process.env.VERCEL;

@@ -82,7 +82,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
             <p className="text-[14px] leading-[22px]">{a.why}</p>
             {a.details.length > 0 && (
               <ul className="mt-3 grid gap-1.5 text-[13px] text-ink-2 list-disc pl-5">
-                {a.details.map((d) => (
+                {[...new Set(a.details)].map((d) => (
                   <li key={d}>{d}</li>
                 ))}
               </ul>
@@ -100,7 +100,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
           {/* The work itself */}
           {contents.map((c) => (
             <Panel key={c.id} title="Draft" meta={c.state === "writing" ? "Writing: outline, draft, review, revision" : c.state} actions={c.state !== "writing" ? <Link href={`/p/${projectId}/content/${c.id}`} className="text-[12px] text-ink-2 hover:text-ink">Open draft</Link> : null}>
-              {c.state === "writing" ? <p className="text-[13px] text-ink-2">Citewise is researching and writing this page. It usually takes a few minutes.</p> : c.state === "failed" ? <Notice tone="error">Drafting failed: {c.error}. No credits were charged.</Notice> : <p className="text-[13px]">{c.title}</p>}
+              {c.state === "writing" ? <p className="text-[13px] text-ink-2">Vayl is researching and writing this page. It usually takes a few minutes.</p> : c.state === "failed" ? <Notice tone="error">Drafting failed: {c.error}. No credits were charged.</Notice> : <p className="text-[13px]">{c.title}</p>}
             </Panel>
           ))}
 
@@ -126,7 +126,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                           @@ -{h.oldStart},{h.oldLines} +{h.newStart},{h.newLines} @@
                         </div>
                         {h.lines.map((l, j) => (
-                          <div key={j} className={`px-4 whitespace-pre ${l.kind === "add" ? "bg-[#e7f1e9] text-[#174f2c]" : l.kind === "remove" ? "bg-[#f9e7e5] text-[#7a1712]" : "text-ink-2"}`}>
+                          <div key={j} className={`px-4 whitespace-pre ${l.kind === "add" ? "bg-pos-soft text-pos" : l.kind === "remove" ? "bg-neg-soft text-neg" : "text-ink-2"}`}>
                             {l.kind === "add" ? "+ " : l.kind === "remove" ? "- " : "  "}
                             {l.text}
                           </div>
@@ -164,7 +164,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
           {(a.kind === "outreach" || a.kind === "community") && (a.draft || a.status === "in_progress") && (
             <Panel title={a.kind === "community" ? "Reply draft" : "Pitch draft"} actions={a.draft ? <CopyButton text={a.draft} size="sm" label="Copy" /> : null}>
               {a.draft ? <pre className="text-[13px] leading-[21px] whitespace-pre-wrap font-sans">{a.draft}</pre> : <p className="text-[13px] text-ink-2">Drafting.</p>}
-              {a.draft && <p className="text-[12px] text-ink-3 mt-3">Send it yourself. Citewise never posts or emails on your behalf.</p>}
+              {a.draft && <p className="text-[12px] text-ink-3 mt-3">Send it yourself. Vayl never posts or emails on your behalf.</p>}
             </Panel>
           )}
 
@@ -236,7 +236,7 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                     <>
                       <form action={A.executeActionAction.bind(null, projectId, a.id, "agent")}>
                         <SubmitButton variant="primary" className="w-full" disabled={!llmAvailable()} pendingText="Starting">
-                          Have Citewise write it, about {CREDIT_COSTS.article_agent} credits
+                          Have Vayl write it, about {CREDIT_COSTS.article_agent} credits
                         </SubmitButton>
                       </form>
                       <form action={A.executeActionAction.bind(null, projectId, a.id, "one_shot")}>
@@ -262,11 +262,11 @@ export default async function ActionDetail({ params, searchParams }: { params: P
                   )}
                   <form action={sendActionToAgent.bind(null, projectId, a.id)}>
                     <SubmitButton className="w-full" disabled={!llmAvailable()} pendingText="Starting">
-                      Send to the Citewise agent
+                      Send to the Vayl agent
                     </SubmitButton>
                   </form>
                   {a.kind === "outreach" && (
-                    <Link href={`/p/${projectId}/outreach/campaigns?action=${a.id}`} className="h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised">
+                    <Link href={`/p/${projectId}/outreach/campaigns?action=${a.id}`} className="h-8 px-3 rounded-[3px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised">
                       Start an email campaign
                     </Link>
                   )}

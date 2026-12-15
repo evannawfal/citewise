@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [{ source: "/.well-known/:path*", destination: "/api/well-known/:path*" }];
   },
+  // The app's address before it was called Vayl. API routes are left alone:
+  // webhook senders and API clients do not all follow a redirect.
+  async redirects() {
+    return [{ source: "/:path((?!api/).*)", has: [{ type: "host", value: "citewise.evannawfal.com" }], destination: "https://tryvayl.com/:path", permanent: false }];
+  },
   turbopack: {
     rules: {
       "*.css": {

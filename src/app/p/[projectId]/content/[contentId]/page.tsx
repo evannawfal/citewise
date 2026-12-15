@@ -17,7 +17,7 @@ export const metadata = { title: "Draft" };
 
 const STATE: Record<string, { tone: "green" | "red" | "amber" | "gray" | "accent"; label: string }> = { writing: { tone: "amber", label: "Writing" }, draft: { tone: "accent", label: "Draft" }, published: { tone: "green", label: "Live" }, discarded: { tone: "gray", label: "Discarded" }, failed: { tone: "red", label: "Failed" } };
 const DELIVERY: Record<string, { tone: "green" | "red" | "amber" | "gray"; label: string }> = { scheduled: { tone: "amber", label: "Scheduled" }, in_review: { tone: "amber", label: "In review" }, live: { tone: "green", label: "Live" }, failed: { tone: "red", label: "Failed" }, cancelled: { tone: "gray", label: "Cancelled" } };
-const SOURCE: Record<string, string> = { jam: "Citewise", agent: "an agent", user: "a person" };
+const SOURCE: Record<string, string> = { vayl: "Vayl", agent: "an agent", user: "a person" };
 
 export default async function ContentDetail({ params, searchParams }: { params: Promise<{ projectId: string; contentId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { projectId, contentId } = await params;
@@ -105,7 +105,7 @@ export default async function ContentDetail({ params, searchParams }: { params: 
             </Panel>
           )}
           {rev && (
-            <details className="bg-card border border-line rounded-[8px]">
+            <details className="bg-card border border-line rounded-[4px]">
               <summary className="px-4 h-11 flex items-center text-[13px] font-medium cursor-pointer">Edit the Markdown</summary>
               <form action={A.saveRevisionAction.bind(null, projectId, c.id)} className="px-4 pb-4 grid gap-2">
                 <input name="title" defaultValue={c.title} className={inputClass} aria-label="Title" />
@@ -118,7 +118,7 @@ export default async function ContentDetail({ params, searchParams }: { params: 
             </details>
           )}
           {rev && rev.jsonLd.length > 0 && (
-            <details className="bg-card border border-line rounded-[8px]">
+            <details className="bg-card border border-line rounded-[4px]">
               <summary className="px-4 h-11 flex items-center text-[13px] font-medium cursor-pointer">Structured data shipped with the page</summary>
               <div className="px-4 pb-4">
                 <Pre>{JSON.stringify(rev.jsonLd, null, 2)}</Pre>
@@ -167,7 +167,7 @@ export default async function ContentDetail({ params, searchParams }: { params: 
               </Link>
             ) : null}
             {rev && (
-              <a href={`data:text/markdown;charset=utf-8,${encodeURIComponent(file)}`} download={`${c.slug}.md`} className="mt-3 h-8 px-3 rounded-[6px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised w-full">
+              <a href={`data:text/markdown;charset=utf-8,${encodeURIComponent(file)}`} download={`${c.slug}.md`} className="mt-3 h-8 px-3 rounded-[3px] border border-line-strong bg-card text-[13px] font-medium inline-flex items-center justify-center hover:bg-raised w-full">
                 Download Markdown
               </a>
             )}

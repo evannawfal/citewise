@@ -38,6 +38,7 @@ export function gateExempt(pathname: string) {
   return (
     PUBLIC_PAGES.has(pathname) ||
     pathname.startsWith("/product/") ||
+    pathname.startsWith("/guides/") ||
     pathname.startsWith("/opengraph-image") ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/callback" ||

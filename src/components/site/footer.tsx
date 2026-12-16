@@ -3,7 +3,7 @@ import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const COLS = [
-  { title: "Product", links: [["Tracking", "/product/tracking"], ["Research", "/product/research"], ["Actions", "/product/actions"], ["Integrations", "/product/integrations"], ["Pricing", "/pricing"]] },
+  { title: "Product", links: [["Tracking", "/product/tracking"], ["Research", "/product/research"], ["Actions", "/product/actions"], ["Integrations", "/product/integrations"], ["Pricing", "/pricing"], ["What tracking costs", "/guides/ai-visibility-pricing"]] },
   { title: "Developers", links: [["MCP and API", "/product/integrations#mcp"], ["OpenAPI file", "/api/v1/openapi.json"]] },
   { title: "Account", links: [["Request access", "/request-access"], ["Sign in", "/signin"]] },
 ];

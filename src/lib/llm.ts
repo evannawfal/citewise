@@ -25,7 +25,7 @@ export const llmAvailable = () => llmProvider() !== null;
 export function llmModelName(tier: "fast" | "smart" = "smart") {
   const p = llmProvider();
   if (p === "openai") return tier === "fast" ? (process.env.OPENAI_FAST_MODEL ?? "gpt-5.4-mini") : (process.env.OPENAI_SMART_MODEL ?? "gpt-5.5");
-  if (p === "anthropic") return process.env.ANTHROPIC_ANALYSIS_MODEL ?? "claude-opus-5-5";
+  if (p === "anthropic") return (tier === "fast" && process.env.ANTHROPIC_FAST_MODEL) || (process.env.ANTHROPIC_ANALYSIS_MODEL ?? "claude-opus-5-5");
   return "none";
 }
 

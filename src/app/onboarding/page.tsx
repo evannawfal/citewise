@@ -1,6 +1,7 @@
 import { requireSession, workspaceProjects } from "@/lib/auth";
 import { Logo } from "@/components/logo";
 import { REAL_PLATFORMS, platformConfigured } from "@/lib/platforms";
+import { engineModel, resolveEngineModel } from "@/lib/engine-models";
 import { llmAvailable } from "@/lib/llm";
 import { createDemo } from "../actions";
 import { SubmitButton } from "@/components/client";
@@ -13,7 +14,7 @@ export const metadata = { title: "Set up a project" };
 export default async function Onboarding() {
   const sess = await requireSession();
   const projects = await workspaceProjects(sess.workspaceId);
-  const engines = REAL_PLATFORMS.map((p) => ({ id: p.id, label: p.label, connected: platformConfigured(p.id), requires: p.requires }));
+  const engines = REAL_PLATFORMS.map((p) => ({ id: p.id, label: p.label, connected: platformConfigured(p.id), requires: p.requires, addon: !!p.addon, usd: engineModel(p.id, resolveEngineModel(p.id, null))?.usd?.manual ?? null }));
   return (
     <main className="min-h-dvh">
       <header className="h-14 px-6 flex items-center justify-between border-b border-line bg-card">

@@ -1,3 +1,4 @@
+import { resolveEngineModel } from "@/lib/engine-models";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, schema as s } from "@/db";
@@ -156,7 +157,7 @@ export const DELIVERY_OPS: Op[] = [
     input: z.object({ projectId: z.string() }),
     run: async (ctx, i) => {
       const p = await project({ ...ctx, projectHeader: i.projectId as string });
-      return { id: p.id, name: p.name, domain: p.domain, status: p.setupState, setup: { state: p.setupState, reason: p.setupReason }, platforms: p.platforms, cadence: p.cadence, locale: p.locale, lastScanAt: p.lastScanAt, nextScanAt: p.nextScanAt, prompts: await promptCap(p.id), createdAt: p.createdAt };
+      return { id: p.id, name: p.name, domain: p.domain, status: p.setupState, setup: { state: p.setupState, reason: p.setupReason }, platforms: p.platforms, engineModels: p.isDemo ? {} : Object.fromEntries(p.platforms.map((x) => [x, resolveEngineModel(x, p.engineModels)])), cadence: p.cadence, locale: p.locale, lastScanAt: p.lastScanAt, nextScanAt: p.nextScanAt, prompts: await promptCap(p.id), createdAt: p.createdAt };
     },
   },
   {

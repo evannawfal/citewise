@@ -81,13 +81,15 @@ In development, the worker loads once at startup, so restart `npm run dev` after
 | Engine | How | Needs |
 |---|---|---|
 | ChatGPT | The ChatGPT app via the DataForSEO LLM Scraper (task queue: priority lane for scans started by hand, standard lane for scheduled ones). Falls back to the OpenAI Responses API with `web_search` when no DataForSEO login is set | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, or `OPENAI_API_KEY` |
-| Gemini | Gemini API with Google Search grounding (redirect links resolved) | `GEMINI_API_KEY` |
+| Gemini | The Gemini app via the DataForSEO LLM Scraper, same queue as ChatGPT. Falls back to the Gemini API with Google Search grounding (redirect links resolved) | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD`, or `GEMINI_API_KEY` |
 | Claude (add-on) | Anthropic Messages API with web search | `ANTHROPIC_API_KEY` |
-| Google AI Overviews, AI Mode | No first-party API; DataForSEO SERP endpoints (same login as ChatGPT) | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` |
-| Perplexity | Chat completions with search results | `PERPLEXITY_API_KEY` |
+| Google AI Overviews, AI Mode | No first-party API; DataForSEO SERP endpoints, through the same queue and login as ChatGPT | `DATAFORSEO_LOGIN`, `DATAFORSEO_PASSWORD` |
+| Perplexity | Agent API with web search | `PERPLEXITY_API_KEY` |
 | Copilot | No first-party API; any collector that returns `{text, citations}` | `COPILOT_DATA_URL` |
 
-An engine without credentials is skipped and shown as "not connected". It is never filled with invented data. ChatGPT through the OpenAI API was exercised live while building this. The DataForSEO adapters are covered by tests against recorded response shapes, including the full submit-poll-finalize flow, but not yet against the live service. The Gemini, Claude, Perplexity and Copilot adapters follow each vendor's documented response shape but have not been run against the live services. Perplexity's Sonar chat API was retired on 27 September 2026, so that adapter likely needs updating before use.
+Each project picks its engines, and the model each one uses, in Settings; new projects pick engines during setup. The choices and their prices are in `src/lib/engine-models.ts`. A project that has not picked a model follows the server default, and every scan freezes the models it used.
+
+An engine without credentials is skipped and shown as "not connected". It is never filled with invented data. ChatGPT through the OpenAI API was exercised live while building this. The DataForSEO adapters are covered by tests against recorded response shapes, including the full submit-poll-finalize flow, but not yet against the live service. The Gemini, Claude, Perplexity and Copilot adapters follow each vendor's documented response shape but have not been run against the live services.
 
 ## Data rules
 

@@ -4,7 +4,8 @@ import type { PlatformId, RunSettings } from "@/db/schema";
 import { id } from "@/lib/ids";
 import { enqueue, enqueueMany } from "@/lib/jobs/queue";
 import { adapterFor, PermanentProviderError, type ProviderResult } from "@/lib/providers";
-import { chatGptQueueEnabled } from "@/lib/providers/dataforseo";
+import { dataForSeoQueueEnabled } from "@/lib/providers/dataforseo";
+import { resolveEngineModel } from "@/lib/engine-models";
 import { platformConfigured } from "@/lib/platforms";
 import { ANALYZER_VERSION, analyzeAnswer } from "@/lib/analyzer";
 import { CADENCE_DAYS } from "@/lib/plans";
@@ -50,7 +51,7 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
 
   const settings: RunSettings = {
     repetitions: project.repetitions,
-    models: Object.fromEntries(platforms.map((p) => [p, adapterFor(p, { demo: project.isDemo }).defaultModel()])),
+    models: Object.fromEntries(platforms.map((p) => [p, project.isDemo ? "demo-sample" : resolveEngineModel(p, project.engineModels)])),
     analyzerVersion: ANALYZER_VERSION,
     locale: project.locale,
   };
@@ -105,10 +106,12 @@ export async function collectAnswer(answerId: string, attempt: number, maxAttemp
   if (run.status === "queued") await db.update(s.visibilityRuns).set({ status: "running", startedAt: new Date() }).where(eq(s.visibilityRuns.id, run.id));
   await db.update(s.answers).set({ status: "running", attempts: attempt }).where(eq(s.answers.id, a.id));
 
-  const adapter = adapterFor(a.platform, { demo: project.isDemo });
-  const opts = { locale: project.locale, market: project.market, model: run.settings.models[a.platform], urgent: isUrgent(run.trigger) };
+  // The model frozen on the scan, so changing settings never splits one
+  const model = run.settings.models[a.platform];
+  const adapter = adapterFor(a.platform, { demo: project.isDemo, model });
+  const opts = { locale: project.locale, market: project.market, model, urgent: isUrgent(run.trigger) };
   const pending = (a.raw as { pendingTask?: PendingTask } | null)?.pendingTask;
-  const queued = !!(adapter.submit && adapter.poll && (pending || (a.platform === "chatgpt" && chatGptQueueEnabled())));
+  const queued = !!(adapter.submit && adapter.poll && (pending || dataForSeoQueueEnabled()));
   const started = pending?.submittedAt ?? Date.now();
   try {
     let r: ProviderResult;

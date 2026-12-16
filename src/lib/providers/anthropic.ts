@@ -12,7 +12,7 @@ let client: Anthropic | undefined;
 // is recorded from the response.
 export const anthropicAdapter: ProviderAdapter = {
   id: "claude",
-  defaultModel: () => process.env.ANTHROPIC_ANSWER_MODEL ?? "claude-opus-5-5",
+  defaultModel: () => process.env.ANTHROPIC_ANSWER_MODEL ?? "claude-sonnet-5-5",
   async collect(prompt, opts) {
     client ??= new Anthropic();
     const model = opts.model ?? this.defaultModel();

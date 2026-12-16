@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { aiOverviewAdapter, dataForSeoChatGptAdapter } from "@/lib/providers/dataforseo";
+import { aiModeAdapter, aiOverviewAdapter, dataForSeoChatGptAdapter, dataForSeoGeminiAdapter } from "@/lib/providers/dataforseo";
 import { PermanentProviderError } from "@/lib/providers/types";
 
 const opts = { locale: "en-US", market: "United States" };
@@ -88,7 +88,7 @@ describe("DataForSEO AI Overviews", () => {
     const r = await aiOverviewAdapter.collect("best crm", opts);
     expect(r.text).toBe("Full answer text.");
     expect(r.citations.map((c) => c.url).sort()).toEqual(["https://a.com", "https://b.com"]);
-    expect((calls[0].body as Record<string, unknown>[])[0]).toMatchObject({ load_async_ai_overview: true });
+    expect((calls[0].body as Record<string, unknown>[])[0]).toMatchObject({ load_async_ai_overview: true, resolve_poisoned_results: false });
   });
 
   it("reports no search when Google showed no AI answer", async () => {
@@ -96,6 +96,35 @@ describe("DataForSEO AI Overviews", () => {
     const r = await aiOverviewAdapter.collect("obscure query", opts);
     expect(r.text).toBe("");
     expect(r.searchPerformed).toBe(false);
+  });
+});
+
+describe("DataForSEO queue for Google and Gemini", () => {
+  it.each([
+    [aiOverviewAdapter, "/v3/serp/google/organic"],
+    [aiModeAdapter, "/v3/serp/google/ai_mode"],
+    [dataForSeoGeminiAdapter, "/v3/ai_optimization/gemini/llm_scraper"],
+  ])("queues and polls on the standard lane when scheduled", async (adapter, path) => {
+    respond(task(20100, null));
+    await adapter.submit!("best crm", { ...opts, urgent: false });
+    expect(calls[0].url).toBe(`https://api.dataforseo.com${path}/task_post`);
+    expect((calls[0].body as Record<string, unknown>[])[0]).toMatchObject({ keyword: "best crm", priority: 1 });
+    respond(task(40602, null));
+    expect(await adapter.poll!("t-1")).toBeNull();
+    expect(calls[1].url).toBe(`https://api.dataforseo.com${path}/task_get/advanced/t-1`);
+  });
+
+  it("reads a Gemini app answer", async () => {
+    respond(task(20000, [{ model: "Fast", markdown: "Try Pipedrive.", sources: [{ url: "https://pipedrive.com", title: "Pipedrive" }] }]));
+    const r = (await dataForSeoGeminiAdapter.poll!("t-1"))!;
+    expect(r).toMatchObject({ text: "Try Pipedrive.", model: "gemini-app:Fast", searchPerformed: true });
+    expect(r.citations).toHaveLength(1);
+  });
+
+  it("escapes characters DataForSEO would decode", async () => {
+    respond(task(20100, null));
+    await aiModeAdapter.submit!("C++ tools at 50% off", opts);
+    expect((calls[0].body as Record<string, unknown>[])[0].keyword).toBe("C%2B%2B tools at 50%25 off");
   });
 });
 

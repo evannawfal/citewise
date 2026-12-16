@@ -1,8 +1,11 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { PLATFORMS, platformConfigured } from "@/lib/platforms";
+import type { Cadence } from "@/db/schema";
+import { REAL_PLATFORMS, platformConfigured } from "@/lib/platforms";
+import { engineModelOptions, resolveEngineModel, scansPerMonth } from "@/lib/engine-models";
+import { repsFor } from "@/lib/scans";
 import { CADENCE_LABEL, CREDIT_COSTS, answersPerMonth, quote } from "@/lib/plans";
 import { balance, recentCharges } from "@/lib/credits";
 import { billingConfigured } from "@/lib/billing";
@@ -12,6 +15,7 @@ import { PageHeader, Panel, Field, inputClass, selectClass, textareaClass, fmtDa
 import { SubmitButton } from "@/components/client";
 import { Flash } from "@/components/flash";
 import * as A from "../actions";
+import { EngineSettings, type EngineRow } from "./engines";
 
 export const metadata = { title: "Settings" };
 
@@ -20,16 +24,28 @@ export default async function Settings({ params, searchParams }: { params: Promi
   const sp = await searchParams;
   const { project, session } = await requireProject(projectId);
   const db = await getDb();
-  const [[brand], [ws], credits, ledger, spend] = await Promise.all([
+  const [[brand], [ws], credits, ledger, spend, active] = await Promise.all([
     db.select().from(s.brands).where(eq(s.brands.projectId, projectId)),
     db.select().from(s.workspaces).where(eq(s.workspaces.id, session.workspaceId)),
     balance(session.workspaceId),
     recentCharges(session.workspaceId, 15),
     projectSpend(projectId),
+    db.select({ intent: s.prompts.intent }).from(s.prompts).where(and(eq(s.prompts.projectId, projectId), eq(s.prompts.status, "active"))),
   ]);
   const plan = ws.plan;
   const q = quote({ promptCap: plan.promptCap, cadence: plan.cadence, platformCount: 6, credits: plan.monthlyCredits, claude: plan.claudeAddon });
-  const choosable = PLATFORMS.filter((p) => p.id !== "demo");
+  const repeated = active.filter((p) => repsFor(p.intent, 2) > 1).length;
+  const engines: EngineRow[] = REAL_PLATFORMS.map((p) => ({
+    id: p.id,
+    label: p.label,
+    addon: !!p.addon,
+    on: project.platforms.includes(p.id),
+    connected: platformConfigured(p.id),
+    requires: p.requires,
+    chosen: project.engineModels[p.id] ?? "",
+    defaultModel: resolveEngineModel(p.id, null),
+    models: engineModelOptions(p.id).map(({ id, label, note, usd, available }) => ({ id, label, note, usd, available })),
+  }));
 
   return (
     <>
@@ -92,41 +108,21 @@ export default async function Settings({ params, searchParams }: { params: Promi
 
           <Panel title="Scanning">
             <form action={A.projectSettingsAction.bind(null, projectId)} className="grid gap-3">
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Cadence">
-                  <select name="cadence" defaultValue={project.cadence} className={selectClass}>
-                    {Object.entries(CADENCE_LABEL).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <Field label="Repetitions per prompt" hint="Answers vary between calls; 3 gives a 2-of-3 reading. Applies to purchase, comparison and alternatives prompts; the rest run once.">
-                  <select name="repetitions" defaultValue={String(project.repetitions)} className={selectClass}>
-                    {[1, 2, 3].map((n) => (
-                      <option key={n}>{n}</option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
+              <EngineSettings
+                engines={engines}
+                cadence={project.cadence}
+                repetitions={project.repetitions}
+                cadences={Object.entries(CADENCE_LABEL) as [Cadence, string][]}
+                scansPerMonth={Object.fromEntries((Object.keys(CADENCE_LABEL) as Cadence[]).map((c) => [c, scansPerMonth(c)])) as Record<Cadence, number>}
+                prompts={{ repeated, once: active.length - repeated }}
+                field={selectClass}
+              />
               <Field label="Market">
                 <input name="market" defaultValue={project.market} className={inputClass} />
               </Field>
               <Field label="Research focus" hint="A product line or competitor; matching work ranks higher.">
                 <input name="focus" defaultValue={project.focus ?? ""} className={inputClass} />
               </Field>
-              <fieldset className="grid gap-1.5">
-                <legend className="text-[12px] font-medium text-ink-2 mb-1">Engines</legend>
-                {choosable.map((p) => (
-                  <label key={p.id} className="flex items-center gap-2 text-[13px]">
-                    <input type="checkbox" name="platforms" value={p.id} defaultChecked={project.platforms.includes(p.id)} className="accent-mark" />
-                    {p.label}
-                    {!project.isDemo && !platformConfigured(p.id) && <span className="text-[12px] text-ink-3">not connected, skipped</span>}
-                    {p.addon && <span className="text-[12px] text-ink-3">add-on</span>}
-                  </label>
-                ))}
-              </fieldset>
               <div className="flex justify-end">
                 <SubmitButton>Save</SubmitButton>
               </div>

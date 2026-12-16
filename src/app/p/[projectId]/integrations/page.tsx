@@ -1,7 +1,8 @@
 import { and, eq } from "drizzle-orm";
 import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
-import { REAL_PLATFORMS, platformConfigured } from "@/lib/platforms";
+import { REAL_PLATFORMS, platformConfigured, platformInfo } from "@/lib/platforms";
+import { resolveEngineModel } from "@/lib/engine-models";
 import { llmModelName, llmProvider } from "@/lib/llm";
 import { PageHeader, Panel, Status, Tag, fmtAgo, inputClass, selectClass } from "@/components/ui";
 import { CopyButton, SubmitButton } from "@/components/client";
@@ -23,7 +24,7 @@ const CATS = [
 export default async function Integrations({ params, searchParams }: { params: Promise<{ projectId: string }>; searchParams: Promise<Record<string, string | undefined>> }) {
   const { projectId } = await params;
   const sp = await searchParams;
-  const { session } = await requireProject(projectId);
+  const { project, session } = await requireProject(projectId);
   const db = await getDb();
   const [[gh], hooks, dests] = await Promise.all([
     db.select().from(s.destinations).where(and(eq(s.destinations.projectId, projectId), eq(s.destinations.platform, "github"))),
@@ -38,14 +39,14 @@ export default async function Integrations({ params, searchParams }: { params: P
       <PageHeader title="Integrations" sub="Where answers come from, where work is delivered, and how your own agents and tools reach Vayl." />
 
       <div className="grid xl:grid-cols-2 gap-4 items-start">
-        <Panel title="Answer engines" meta="Configured on the server" pad={false}>
+        <Panel title="Answer engines" meta="Connected on the server" pad={false}>
           <table className="data-table">
             <tbody>
               {REAL_PLATFORMS.map((p) => (
                 <tr key={p.id}>
                   <td>
                     {p.label} {p.addon && <Tag>Add-on</Tag>}
-                    <div className="text-[12px] text-ink-3">{p.method}</div>
+                    <div className="text-[12px] text-ink-3">{platformInfo(p.id, resolveEngineModel(p.id, project.engineModels)).method}</div>
                   </td>
                   <td>{platformConfigured(p.id) ? <Status tone="green">Connected</Status> : <span className="text-[12px] text-ink-3 font-mono break-all">{p.requires}</span>}</td>
                 </tr>
@@ -59,7 +60,13 @@ export default async function Integrations({ params, searchParams }: { params: P
               </tr>
             </tbody>
           </table>
-          <p className="px-4 py-3 border-t border-line text-[12px] text-ink-3">Engines are used only through official APIs or a licensed data vendor. Google AI Overviews, AI Mode and Copilot have no first-party answer API.</p>
+          <p className="px-4 py-3 border-t border-line text-[12px] text-ink-3">
+            Choose which engines and models this project scans in{" "}
+            <Link href={`/p/${projectId}/settings`} className="underline underline-offset-2">
+              Settings
+            </Link>
+            . Engines are used only through official APIs or a licensed data vendor. Google AI Overviews, AI Mode and Copilot have no first-party answer API.
+          </p>
         </Panel>
 
         <Panel title="GitHub" meta={gh ? `${gh.owner}/${gh.repo}` : "Pull requests for pages and changes"} actions={gh && <Status tone={gh.status === "connected" ? "green" : gh.status === "error" ? "red" : "gray"}>{gh.status === "connected" ? "Connected" : gh.status === "error" ? "Check failed" : "Not checked"}</Status>}>

@@ -1,5 +1,6 @@
 import { BRAND, SITE_URL } from "@/lib/brand";
 import { DEFAULT_PLAN, quote } from "@/lib/plans";
+import { JsonLd } from "./json-ld";
 
 // Describes the company, site and product to search engines and assistants.
 // Only facts the homepage shows: the price is the one its calculator opens on.
@@ -34,6 +35,5 @@ export function homeStructuredData() {
 }
 
 export function StructuredData() {
-  // "<" is escaped so no string can close the script tag
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homeStructuredData()).replace(/</g, "\\u003c") }} />;
+  return <JsonLd data={homeStructuredData()} />;
 }

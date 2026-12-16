@@ -3,7 +3,8 @@ import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
 const COLS = [
-  { title: "Product", links: [["Tracking", "/product/tracking"], ["Research", "/product/research"], ["Actions", "/product/actions"], ["Integrations", "/product/integrations"], ["Pricing", "/pricing"], ["What tracking costs", "/guides/ai-visibility-pricing"]] },
+  { title: "Product", links: [["Tracking", "/product/tracking"], ["Research", "/product/research"], ["Actions", "/product/actions"], ["Integrations", "/product/integrations"], ["Pricing", "/pricing"]] },
+  { title: "Resources", links: [["Guides", "/guides"], ["Comparisons", "/compare"], ["What tracking costs", "/guides/ai-visibility-pricing"]] },
   { title: "Developers", links: [["MCP and API", "/product/integrations#mcp"], ["OpenAPI file", "/api/v1/openapi.json"]] },
   { title: "Account", links: [["Request access", "/request-access"], ["Sign in", "/signin"]] },
 ];
@@ -24,7 +25,7 @@ export function SiteFooter() {
       <div className="site-frame site-corner site-rule bg-page">
         <div className="grid gap-12 px-5 py-16 sm:px-10 lg:grid-cols-[1.2fr_2fr]">
           <Logo large className="self-start" />
-          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3">
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-4">
             {COLS.map((c) => (
               <div key={c.title}>
                 <p className="font-mono text-[13px] text-ink-3">{c.title}</p>

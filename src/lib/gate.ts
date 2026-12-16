@@ -31,7 +31,7 @@ export async function validSession(sid: string | undefined) {
   return !!row;
 }
 
-const PUBLIC_PAGES = new Set(["/", "/pricing", "/request-access", "/privacy", "/terms", "/signin", "/robots.txt", "/sitemap.xml"]);
+const PUBLIC_PAGES = new Set(["/", "/pricing", "/guides", "/compare", "/request-access", "/privacy", "/terms", "/signin", "/robots.txt", "/sitemap.xml"]);
 
 // Paths reachable without the team password
 export function gateExempt(pathname: string) {
@@ -39,6 +39,7 @@ export function gateExempt(pathname: string) {
     PUBLIC_PAGES.has(pathname) ||
     pathname.startsWith("/product/") ||
     pathname.startsWith("/guides/") ||
+    pathname.startsWith("/compare/") ||
     pathname.startsWith("/opengraph-image") ||
     pathname === "/api/auth/google" ||
     pathname === "/api/auth/google/callback" ||

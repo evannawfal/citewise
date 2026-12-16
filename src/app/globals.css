@@ -309,6 +309,21 @@ h1, h2, h3 {
   from { background-size: 0% 100%; color: transparent; }
 }
 
+/* Text of the public guides and comparisons */
+.article { font-size: 17px; line-height: 27px; color: var(--color-ink-2); }
+.article p, .article > ul, .article > ol { max-width: 68ch; }
+.article p + p, .article p + ul, .article p + ol, .article ul + p, .article ol + p { margin-top: 16px; }
+.article h3 { margin: 28px 0 6px; font-size: 18px; line-height: 26px; font-weight: 500; color: var(--color-ink); }
+.article ul, ul.article { list-style: disc; padding-left: 20px; }
+.article ol { list-style: decimal; padding-left: 24px; }
+.article li { padding-left: 4px; }
+.article li + li { margin-top: 8px; }
+.article li::marker { color: var(--color-ink-3); }
+.article a { color: var(--color-ink); text-decoration: underline; text-decoration-color: var(--color-line-strong); text-underline-offset: 4px; }
+.article a:hover { text-decoration-color: var(--color-mark-strong); }
+.article > figure:first-child { margin-top: 0; }
+.article > figure:last-child { margin-bottom: 0; }
+
 .faq summary { list-style: none; cursor: pointer; }
 .faq summary::-webkit-details-marker { display: none; }
 .faq details[open] .faq-sign { transform: rotate(45deg); }

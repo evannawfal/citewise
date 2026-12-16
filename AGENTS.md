@@ -33,6 +33,9 @@ rejects is this rule working; open a pull request instead.
 - `src/lib/`: the app's logic, by area (`scans.ts`, `metrics.ts`,
   `providers/` for answer engines, `jobs/` for the background worker,
   `api/` for the public API's operations, `services/` for multi-step flows).
+- `src/content/`: the public guides and comparisons, one file each, listed in
+  `index.ts`. Facts about Vayl come from `facts.ts`; facts about other companies
+  need a source in `vendors.ts`.
 - `src/db/schema/`: the database schema (Drizzle), one file per feature, all
   re-exported from `index.ts`. Migrations in `drizzle/`.
 - `tests/`: Vitest. Tests use stored data and fakes, never live API calls.

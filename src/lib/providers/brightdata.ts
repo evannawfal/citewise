@@ -2,7 +2,7 @@ import { and, gte, like, ne, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import type { PlatformId } from "@/db/schema";
 import { cleanMarkdown, placeCitations } from "./text";
-import { PermanentProviderError, TaskFailedError, VendorAccountError, type ProviderAdapter, type ProviderResult } from "./types";
+import { PermanentProviderError, RetryLaterError, TaskFailedError, VendorAccountError, type ProviderAdapter, type ProviderResult } from "./types";
 
 // Bright Data: reads the consumer apps (ChatGPT, Gemini, Copilot Search), AI
 // Mode and Google's results page. The first 5,000 records a month are free,
@@ -29,8 +29,11 @@ async function call(url: string, body?: unknown, timeoutMs = 30_000): Promise<{ 
     signal: AbortSignal.timeout(timeoutMs),
   });
   const text = await res.text();
+  // The reason is in the headers, under one of two names, and can come with
+  // status 200 and an empty page
+  const reason = res.headers.get("x-brd-error") ?? res.headers.get("x-brd-err-msg") ?? res.headers.get("x-brd-error-code") ?? res.headers.get("x-brd-err-code");
   if (!res.ok) {
-    const msg = `Bright Data HTTP ${res.status}: ${(res.headers.get("x-brd-error") ?? text).slice(0, 300)}`;
+    const msg = `Bright Data HTTP ${res.status}: ${(reason ?? text).slice(0, 300)}`;
     if ([401, 402, 403].includes(res.status) || /suspended/i.test(msg)) throw new VendorAccountError(msg);
     // A rejected input: trying again changes nothing
     throw [400, 404].includes(res.status) ? new PermanentProviderError(msg) : new Error(msg);
@@ -39,6 +42,8 @@ async function call(url: string, body?: unknown, timeoutMs = 30_000): Promise<{ 
     return { status: res.status, json: JSON.parse(text) };
   } catch {
     if (res.status === 202) return { status: 202, json: null };
+    if (reason && /suspended/i.test(reason)) throw new VendorAccountError(`Bright Data: ${reason.slice(0, 300)}`);
+    if (reason || !text.trim()) throw new Error(`Bright Data could not read the page: ${reason?.slice(0, 300) ?? "it sent an empty reply"}`);
     throw new Error(`Bright Data sent a response that is not JSON: ${text.slice(0, 200)}`);
   }
 }
@@ -251,6 +256,20 @@ function blockText(b: Block): string {
     .trim();
 }
 
+// A question that failed is refused for 15 seconds, so a quick retry only
+// fails again
+async function searchPage(body: unknown): Promise<unknown> {
+  try {
+    const { json } = await call(SERP, body, 110_000);
+    const page = json as { general?: unknown; organic?: unknown; ai_overview?: unknown } | null;
+    // A page that was not a results page must not count as "no overview shown"
+    if (!page?.general && !page?.organic && !page?.ai_overview) throw new Error("Bright Data returned no Google results page");
+    return page;
+  } catch (e) {
+    throw e instanceof PermanentProviderError ? e : new RetryLaterError((e as Error).message);
+  }
+}
+
 export const brightDataAiOverviewAdapter: ProviderAdapter = {
   id: "google_ai_overview",
   defaultModel: () => "google-ai-overview-brightdata",
@@ -258,10 +277,7 @@ export const brightDataAiOverviewAdapter: ProviderAdapter = {
     const zone = process.env.BRIGHTDATA_SERP_ZONE;
     if (!zone) throw new VendorAccountError("BRIGHTDATA_SERP_ZONE is not set");
     const q = new URLSearchParams({ q: prompt.slice(0, 700), gl: countryCode(opts.market).toLowerCase(), hl: languageOf(opts.locale), brd_ai_overview: "2", brd_json: "1" });
-    const { json } = await call(SERP, { zone, url: `https://www.google.com/search?${q}`, format: "raw" }, 110_000);
-    const page = json as { general?: unknown; organic?: unknown; ai_overview?: Overview | null } | null;
-    // A page that was not a results page must not count as "no overview shown"
-    if (!page?.general && !page?.organic && !page?.ai_overview) throw new Error("Bright Data returned no Google results page");
+    const page = (await searchPage({ zone, url: `https://www.google.com/search?${q}`, format: "raw" })) as { ai_overview?: Overview | null };
     const o = page.ai_overview;
     const text = (o?.texts ?? []).map(blockText).filter(Boolean).join("\n\n");
     const seen = new Set<string>();

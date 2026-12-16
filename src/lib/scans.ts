@@ -3,7 +3,7 @@ import { getDb, schema as s } from "@/db";
 import type { PlatformId, RunSettings } from "@/db/schema";
 import { id } from "@/lib/ids";
 import { enqueue, enqueueMany } from "@/lib/jobs/queue";
-import { adapterFor, PermanentProviderError, TaskFailedError, VendorAccountError, type ProviderResult } from "@/lib/providers";
+import { adapterFor, PermanentProviderError, RetryLaterError, TaskFailedError, VendorAccountError, type ProviderResult } from "@/lib/providers";
 import { assertBrightDataAllowance, BRIGHTDATA_SUFFIX } from "@/lib/providers/brightdata";
 import { engineModel, resolveEngineModel } from "@/lib/engine-models";
 import { platformConfigured, platformInfo } from "@/lib/platforms";
@@ -92,7 +92,12 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
     });
     for (let i = 0; i < answerRows.length; i += 500) await tx.insert(s.answers).values(answerRows.slice(i, i + 500));
   });
-  await enqueueMany("collect", answerRows.map((a) => ({ answerId: a.id })));
+  // Google sometimes shows Bright Data a check instead of results. Those calls
+  // are not charged, so they get more tries than the rest.
+  const isOverview = (a: (typeof answerRows)[number]) => a.platform === "google_ai_overview";
+  const payload = (a: (typeof answerRows)[number]) => ({ answerId: a.id });
+  await enqueueMany("collect", answerRows.filter((a) => !isOverview(a)).map(payload));
+  await enqueueMany("collect", answerRows.filter(isOverview).map(payload), { maxAttempts: 6 });
   return { runId, expectedTotal: answerRows.length, expectedMinutes: Math.max(1, Math.ceil(answerRows.length / 4 / 2)) };
 }
 
@@ -198,6 +203,8 @@ export async function collectAnswer(answerId: string, attempt: number, maxAttemp
     const permanent = e instanceof PermanentProviderError;
     if (!permanent && attempt < maxAttempts) {
       await db.update(s.answers).set({ status: "queued", error: (e as Error).message }).where(eq(s.answers.id, a.id));
+      // The queue reads the wait from the error
+      if (e instanceof RetryLaterError) throw e;
       return "retry";
     }
     // Failures are stored as failures, never as "brand absent" (F09)

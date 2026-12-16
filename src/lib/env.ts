@@ -66,12 +66,15 @@ export const ENV: Record<string, Var> = {
   GITHUB_TOKEN: { group: "app" },
 
   // Answer engines
+  BRIGHTDATA_API_KEY: { group: "engines" },
+  BRIGHTDATA_SERP_ZONE: { group: "engines" },
+  BRIGHTDATA_MONTHLY_LIMIT: { group: "engines", format: int },
   DATAFORSEO_LOGIN: { group: "engines" },
   DATAFORSEO_PASSWORD: { group: "engines" },
   DATAFORSEO_BASE_URL: { group: "engines", format: url },
   DATAFORSEO_CHATGPT_METHOD: { group: "engines", format: z.enum(["queue", "live"]) },
   DATAFORSEO_FORCE_WEB_SEARCH: { group: "engines", format: flag },
-  CHATGPT_SOURCE: { group: "engines", format: z.enum(["dataforseo", "openai"]) },
+  CHATGPT_SOURCE: { group: "engines", format: z.enum(["brightdata", "dataforseo", "openai"]) },
   OPENAI_API_KEY: { group: "engines" },
   OPENAI_ANSWER_MODEL: { group: "engines" },
   GEMINI_API_KEY: { group: "engines" },

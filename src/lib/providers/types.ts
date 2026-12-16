@@ -30,9 +30,17 @@ export interface ProviderAdapter {
   // result once it is ready (null while the task is still running).
   submit?(prompt: string, opts: CollectOptions): Promise<{ taskId: string; costUsd: number | null }>;
   poll?(taskId: string): Promise<ProviderResult | null>;
+  // Whether to use the queue; yes unless the provider says otherwise
+  queueEnabled?(): boolean;
   pollDelayMs?(opts: CollectOptions): number;
   maxWaitMs?(opts: CollectOptions): number;
+  // Submit a new task when one outlasts maxWaitMs, instead of giving up
+  replaceStale?: boolean;
 }
 
 // Errors the worker should not retry (bad key, unsupported request).
 export class PermanentProviderError extends Error {}
+
+// A queued task that ended without an answer. Polling it again cannot help,
+// but a new task might.
+export class TaskFailedError extends Error {}

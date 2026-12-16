@@ -3,8 +3,8 @@ import { getDb, schema as s } from "@/db";
 import type { PlatformId, RunSettings } from "@/db/schema";
 import { id } from "@/lib/ids";
 import { enqueue, enqueueMany } from "@/lib/jobs/queue";
-import { adapterFor, PermanentProviderError, type ProviderResult } from "@/lib/providers";
-import { dataForSeoQueueEnabled } from "@/lib/providers/dataforseo";
+import { adapterFor, PermanentProviderError, TaskFailedError, type ProviderResult } from "@/lib/providers";
+import { assertBrightDataAllowance, BRIGHTDATA_SUFFIX } from "@/lib/providers/brightdata";
 import { resolveEngineModel } from "@/lib/engine-models";
 import { platformConfigured } from "@/lib/platforms";
 import { ANALYZER_VERSION, analyzeAnswer } from "@/lib/analyzer";
@@ -89,7 +89,7 @@ export function repsFor(intent: string, repetitions: number) {
 
 // A queued vendor task we are waiting on, kept on the answer row so a retried
 // job polls the same task instead of paying for a new one.
-type PendingTask = { taskId: string; submittedAt: number; submitCost: number | null };
+type PendingTask = { taskId: string; submittedAt: number; submitCost: number | null; tries?: number };
 
 // Scans someone is watching pay for the faster vendor queue
 const isUrgent = (trigger: string) => trigger !== "schedule";
@@ -104,30 +104,49 @@ export async function collectAnswer(answerId: string, attempt: number, maxAttemp
   const [project] = await db.select().from(s.projects).where(eq(s.projects.id, a.projectId));
   const [pv] = await db.select().from(s.promptVersions).where(eq(s.promptVersions.id, a.promptVersionId));
   if (run.status === "queued") await db.update(s.visibilityRuns).set({ status: "running", startedAt: new Date() }).where(eq(s.visibilityRuns.id, run.id));
-  await db.update(s.answers).set({ status: "running", attempts: attempt }).where(eq(s.answers.id, a.id));
 
   // The model frozen on the scan, so changing settings never splits one
   const model = run.settings.models[a.platform];
+  await db.update(s.answers).set({ status: "running", attempts: attempt, model }).where(eq(s.answers.id, a.id));
   const adapter = adapterFor(a.platform, { demo: project.isDemo, model });
   const opts = { locale: project.locale, market: project.market, model, urgent: isUrgent(run.trigger) };
   const pending = (a.raw as { pendingTask?: PendingTask } | null)?.pendingTask;
-  const queued = !!(adapter.submit && adapter.poll && (pending || dataForSeoQueueEnabled()));
+  const queued = !!(adapter.submit && adapter.poll && (pending || adapter.queueEnabled?.() !== false));
   const started = pending?.submittedAt ?? Date.now();
+  const submit = async (tries: number) => {
+    const t = await adapter.submit!(pv.text, opts);
+    const task: PendingTask = { taskId: t.taskId, submittedAt: Date.now(), submitCost: t.costUsd, tries };
+    await db.update(s.answers).set({ raw: { pendingTask: task }, error: null }).where(eq(s.answers.id, a.id));
+    await enqueue("collect", { answerId: a.id }, { delayMs: adapter.pollDelayMs?.(opts) ?? 30_000 });
+  };
   try {
+    if (!pending && model?.endsWith(BRIGHTDATA_SUFFIX)) await assertBrightDataAllowance(a.id);
     let r: ProviderResult;
     if (!queued) {
       r = await adapter.collect(pv.text, opts);
     } else if (!pending) {
-      const t = await adapter.submit!(pv.text, opts);
-      const task: PendingTask = { taskId: t.taskId, submittedAt: Date.now(), submitCost: t.costUsd };
-      await db.update(s.answers).set({ raw: { pendingTask: task }, error: null }).where(eq(s.answers.id, a.id));
-      await enqueue("collect", { answerId: a.id }, { delayMs: adapter.pollDelayMs?.(opts) ?? 30_000 });
+      await submit(1);
       return "done";
     } else {
-      const got = await adapter.poll!(pending.taskId);
+      let got: ProviderResult | null;
+      try {
+        got = await adapter.poll!(pending.taskId);
+      } catch (e) {
+        if (!(e instanceof TaskFailedError)) throw e;
+        // Each poll is a new job, so the count of tasks lives on the answer
+        const tries = pending.tries ?? 1;
+        if (tries >= 3) throw new PermanentProviderError(e.message);
+        await submit(tries + 1);
+        return "done";
+      }
       if (!got) {
         const maxWait = adapter.maxWaitMs?.(opts) ?? 30 * 60_000;
-        if (Date.now() - pending.submittedAt > maxWait) throw new PermanentProviderError(`The vendor did not return an answer within ${Math.round(maxWait / 60_000)} minutes`);
+        if (Date.now() - pending.submittedAt > maxWait) {
+          const tries = pending.tries ?? 1;
+          if (!adapter.replaceStale || tries >= 3) throw new PermanentProviderError(`The vendor did not return an answer within ${Math.round(maxWait / 60_000)} minutes`);
+          await submit(tries + 1);
+          return "done";
+        }
         await enqueue("collect", { answerId: a.id }, { delayMs: adapter.pollDelayMs?.(opts) ?? 30_000 });
         return "done";
       }

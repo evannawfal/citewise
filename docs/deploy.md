@@ -153,7 +153,7 @@ production ones:
 | `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | A separate OAuth client, or add `$APP_URL/api/auth/google/callback` for staging to the existing one. |
 | `SLACK_*`, `TELEGRAM_*`, `WHATSAPP_*`, `DISCORD_*`, `INBOUND_EMAIL_SECRET` | Each platform sends events to a single URL. Staging needs its own app or bot, or it will take production's events. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | So staging email is easy to tell apart. |
-| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `DATAFORSEO_*` and other paid APIs | Separate keys with low spend limits. |
+| `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `BRIGHTDATA_*`, `DATAFORSEO_*` and other paid APIs | Separate keys with low spend limits. |
 | `MAX_RUNS_PER_DAY` | Keep low in Preview to cap cost. |
 
 See `.env.example` for what each variable does.

@@ -6,7 +6,7 @@ import { dataForSeoChatGptAdapter, dataForSeoGeminiAdapter } from "@/lib/provide
 import { openaiAdapter } from "@/lib/providers/openai";
 import { geminiAdapter, perplexityAdapter } from "@/lib/providers/others";
 
-const KEYS = ["DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD", "DATAFORSEO_CHATGPT_METHOD", "CHATGPT_SOURCE", "OPENAI_API_KEY", "OPENAI_ANSWER_MODEL", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY", "ANTHROPIC_ANSWER_MODEL", "PERPLEXITY_API_KEY", "PERPLEXITY_MODEL", "PERPLEXITY_URL"];
+const KEYS = ["BRIGHTDATA_API_KEY", "BRIGHTDATA_SERP_ZONE", "COPILOT_DATA_URL", "DATAFORSEO_LOGIN", "DATAFORSEO_PASSWORD", "DATAFORSEO_CHATGPT_METHOD", "CHATGPT_SOURCE", "OPENAI_API_KEY", "OPENAI_ANSWER_MODEL", "GEMINI_API_KEY", "GOOGLE_API_KEY", "GEMINI_MODEL", "ANTHROPIC_API_KEY", "ANTHROPIC_ANSWER_MODEL", "PERPLEXITY_API_KEY", "PERPLEXITY_MODEL", "PERPLEXITY_URL"];
 const dfs = () => {
   vi.stubEnv("DATAFORSEO_LOGIN", "l");
   vi.stubEnv("DATAFORSEO_PASSWORD", "p");
@@ -25,6 +25,18 @@ describe("choosing an engine's model", () => {
     expect([defaultEngineModel("chatgpt"), defaultEngineModel("gemini")]).toEqual(["gpt-5.6-luna", "gemini-3.5-flash-lite"]);
     dfs();
     expect([defaultEngineModel("chatgpt"), defaultEngineModel("gemini")]).toEqual(["chatgpt-app", "gemini-app"]);
+  });
+
+  it("puts Bright Data first, and AI Overviews only once its zone is set", () => {
+    dfs();
+    vi.stubEnv("BRIGHTDATA_API_KEY", "k");
+    expect((["chatgpt", "gemini", "google_ai_mode", "copilot", "google_ai_overview"] as const).map((p) => resolveEngineModel(p, {}))).toEqual(["chatgpt-app-brightdata", "gemini-app-brightdata", "google-ai-mode-brightdata", "copilot-search-brightdata", "google-ai-overview"]);
+    vi.stubEnv("BRIGHTDATA_SERP_ZONE", "z");
+    expect(resolveEngineModel("google_ai_overview", {})).toBe("google-ai-overview-brightdata");
+    // A project that picked DataForSEO moves over when that login is removed
+    expect(resolveEngineModel("chatgpt", { chatgpt: "chatgpt-app" })).toBe("chatgpt-app");
+    vi.stubEnv("DATAFORSEO_LOGIN", undefined);
+    expect(resolveEngineModel("chatgpt", { chatgpt: "chatgpt-app" })).toBe("chatgpt-app-brightdata");
   });
 
   it("uses the project's choice, and the default once its key is gone", () => {
@@ -52,6 +64,10 @@ describe("choosing an engine's model", () => {
     expect(adapterFor("chatgpt", { demo: false, model: "chatgpt-app" })).toBe(dataForSeoChatGptAdapter);
     expect(adapterFor("chatgpt", { demo: false, model: "gpt-5.5" })).toBe(openaiAdapter);
     expect(adapterFor("gemini", { demo: false, model: "gemini-app" })).toBe(dataForSeoGeminiAdapter);
+    for (const p of ["chatgpt", "gemini", "google_ai_mode", "copilot", "google_ai_overview"] as const) {
+      const id = engineModelOptions(p)[0].id;
+      expect(adapterFor(p, { demo: false, model: id }).defaultModel()).toBe(id);
+    }
     // Scans frozen before the switch finish on the route they started with
     expect(adapterFor("gemini", { demo: false, model: "gemini-2.5-flash" })).toBe(geminiAdapter);
   });

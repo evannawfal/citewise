@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { requireProject, workspaceProjects } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { Nav, MobileNav } from "@/components/nav";
@@ -21,10 +21,10 @@ export default async function ProjectLayout({ children, params }: { children: Re
   const { session, project } = await requireProject(projectId);
   const db = await getDb();
   // The sidebar badges in one round trip instead of seven
-  const [projects, credits, [running], counts] = await Promise.all([
+  const [projects, credits, [latest], counts] = await Promise.all([
     workspaceProjects(session.workspaceId),
     balance(session.workspaceId),
-    db.select().from(s.visibilityRuns).where(and(eq(s.visibilityRuns.projectId, projectId), inArray(s.visibilityRuns.status, ["queued", "running"]))).orderBy(desc(s.visibilityRuns.createdAt)).limit(1),
+    db.select().from(s.visibilityRuns).where(eq(s.visibilityRuns.projectId, projectId)).orderBy(desc(s.visibilityRuns.createdAt)).limit(1),
     db.execute<{ actions: number; flags: number; drafts: number; posts: number; approve: number; runs: number; unread: number }>(sql`select
       (select count(*) from ${s.actions} where ${s.actions.projectId} = ${projectId} and ${s.actions.status} = 'suggested')::int as actions,
       (select count(*) from ${s.accuracyFlags} where ${s.accuracyFlags.projectId} = ${projectId} and ${s.accuracyFlags.status} = 'open')::int as flags,
@@ -35,6 +35,8 @@ export default async function ProjectLayout({ children, params }: { children: Re
       (select count(*) from ${s.notifications} where ${s.notifications.workspaceId} = ${session.workspaceId} and ${s.notifications.readAt} is null)::int as unread`),
   ]);
   const c = (counts as unknown as { rows?: Record<string, number>[] }).rows?.[0] ?? (counts as unknown as Record<string, number>[])[0] ?? {};
+  // One scan runs at a time, so a running one is always the latest
+  const running = latest && (latest.status === "queued" || latest.status === "running") ? latest : null;
   const progress = running ? await runProgress(running.id) : null;
   const platforms = activePlatforms(project);
   const admin = isAccessAdmin(session.email);
@@ -96,7 +98,14 @@ export default async function ProjectLayout({ children, params }: { children: Re
               </span>
             ) : (
               <span className="hidden md:inline text-[12px] text-ink-3" title={project.lastScanAt ? fmtDate(project.lastScanAt, true) : undefined}>
-                Last scan {fmtAgo(project.lastScanAt)}. {CADENCE_LABEL[project.cadence]}
+                {latest?.status === "failed" ? (
+                  <Link href={`/p/${projectId}/runs`} className="text-neg underline underline-offset-2">
+                    Last scan failed {fmtAgo(project.lastScanAt)}
+                  </Link>
+                ) : (
+                  <>Last scan {fmtAgo(project.lastScanAt)}</>
+                )}
+                . {CADENCE_LABEL[project.cadence]}
                 {project.nextScanAt ? `, next ${fmtDate(project.nextScanAt)}` : ""}
               </span>
             )}

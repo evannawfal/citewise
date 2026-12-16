@@ -47,6 +47,7 @@ export const ENV: Record<string, Var> = {
 
   // App and access
   APP_URL: { group: "app", format: url, requiredInProduction: "links in emails, OAuth redirects and worker hand-offs are built from it" },
+  GOOGLE_SITE_VERIFICATION: { group: "app" },
   SITE_PASSWORD: { group: "app" },
   SESSION_SECRET: { group: "app" },
   ENCRYPTION_KEY: { group: "app" },

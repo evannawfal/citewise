@@ -1,5 +1,5 @@
 import type { MetadataRoute } from "next";
-import { SITE_URL } from "@/components/site/url";
+import { SITE_URL } from "@/lib/brand";
 
 const PAGES = ["/", "/pricing", "/product/tracking", "/product/research", "/product/actions", "/product/integrations", "/request-access", "/privacy", "/terms"];
 

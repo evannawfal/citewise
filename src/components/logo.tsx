@@ -1,3 +1,5 @@
+import { BRAND } from "@/lib/brand";
+
 // A sheet with one corner lifted and the highlighter showing underneath.
 export function Mark({ size = 18 }: { size?: number }) {
   return (
@@ -12,7 +14,7 @@ export function Logo({ className = "", large = false }: { className?: string; la
   return (
     <span className={`inline-flex items-center ${large ? "gap-2.5" : "gap-2"} text-ink ${className}`}>
       <Mark size={large ? 24 : 18} />
-      <span className={`font-semibold leading-none ${large ? "text-[25px] tracking-[-0.035em]" : "text-[16px] tracking-[-0.015em]"}`}>Vayl</span>
+      <span className={`font-semibold leading-none ${large ? "text-[25px] tracking-[-0.035em]" : "text-[16px] tracking-[-0.015em]"}`}>{BRAND.name}</span>
     </span>
   );
 }

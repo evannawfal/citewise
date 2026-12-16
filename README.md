@@ -91,12 +91,14 @@ Each project picks its engines, and the model each one uses, in Settings; new pr
 
 Bright Data is used first when its key is set. It does not stop at the end of its 5,000 free answers a month, so `BRIGHTDATA_MONTHLY_LIMIT` (4,900 by default, across all projects) does. Search demand numbers and People Also Ask suggestions still need a DataForSEO login.
 
+Before a scan is queued, `src/lib/preflight.ts` checks that the Bright Data or DataForSEO account can cover it, using their free account endpoints, and refuses the scan with the reason if not. A refused scheduled scan is reported as an error notification, at most once a day. The Bright Data check needs an API key that may read the account balance; with a key that may not, only the monthly limit is checked. If a vendor refuses the account during a scan (a bad key, no balance), the scan stops asking it.
+
 An engine without credentials is skipped and shown as "not connected". It is never filled with invented data. ChatGPT through the OpenAI API was exercised live while building this. The Bright Data adapters follow its documentation and are covered by tests with made-up responses, not yet by a live run. The DataForSEO adapters are covered by tests against recorded response shapes, including the full submit-poll-finalize flow, but not yet against the live service. The Gemini, Claude, Perplexity and Copilot adapters follow each vendor's documented response shape but have not been run against the live services.
 
 ## Data rules
 
 - **Write-once evidence (NF01, NF07).** `answers` rows store the raw provider response and are never edited. Mentions, citations, accuracy flags and pages are derived, carry an analyzer version, and can be rebuilt from stored answers at no API cost. Changing a brand name, alias or competitor re-analyzes automatically. Rewording a prompt creates a new version.
-- **Failures are not absences (F09, NF03).** Answers end as `succeeded`, `succeeded_no_citations` or `failed`. Failed calls are excluded from every denominator, and scans are marked `partial`. Calls retry three times (2 s, 8 s, 30 s).
+- **Failures are not absences (F09, NF03).** Answers end as `succeeded`, `succeeded_no_citations` or `failed`. Failed calls are excluded from every denominator, and scans are marked `partial`. Calls retry three times (2 s, 8 s, 30 s), except when the vendor refuses the account or the question.
 - **Every number is checkable (F12, F13, NF04).** Each metric shows `num/den`, the engines and the period, and clicking it lists the answers counted.
 - **Mention, recommendation and citation are separate (F14).** Matching is rule-first (normalized whole-word aliases, exclusion phrases, `notConfusedWith`). Lowercase dictionary-like matches go to a model check. Stance comes from a small model with the rule label as fallback. Reviewers can correct any label.
 - **Tenant isolation (NF02).** Every page goes through `requireProject`, every API call is scoped to the key's workspace, and another workspace's id returns "not found". API keys are stored as hashes.
@@ -125,6 +127,8 @@ src/db/schema/              tables (workspaces → projects → prompts → runs
 src/lib/providers/          one adapter per engine; demo engine for the sample workspace
 src/lib/analyzer/           matching, list rank, stance, citations, source types, accuracy
 src/lib/metrics.ts          all metric definitions and calculations
+src/lib/brand.ts            product name, address and description for metadata and the logo
+src/lib/preflight.ts        vendor account checks before a scan
 src/lib/scans.ts            frozen runs, collection with retries, finalize
 src/lib/research/           site audit, page fetching (robots-aware), gap rules, ranking
 src/lib/actions/            executing actions, code changes, PRs, verification, agent prompts

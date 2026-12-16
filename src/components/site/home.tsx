@@ -1,7 +1,7 @@
 import { ApiFigure, CoveredAnswer, DiffFigure, PlanTable, ProductView, QuestionList, Sample, SourceShare, TrendFigure } from "./figures";
 import { Band, Cell, Cells, Closing, Faq, Opener, Say, SiteLink, TextLink } from "./frame";
 import { PriceCalculator } from "./price-calculator";
-import { SITE_URL } from "./url";
+import { BRAND, SITE_URL } from "@/lib/brand";
 
 const ENGINES = ["ChatGPT", "Gemini", "AI Overviews", "AI Mode", "Perplexity", "Copilot"];
 
@@ -11,7 +11,7 @@ export function HomePage() {
       <Band>
         <div className="grid gap-12 px-5 py-14 sm:px-10 sm:py-20 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-16">
           <div>
-            <h1 className="max-w-[14ch] text-balance text-[42px] font-medium leading-[1.03] tracking-[-0.04em] sm:text-[60px]">See what AI says about you, then change it</h1>
+            <h1 className="max-w-[14ch] text-balance text-[42px] font-medium leading-[1.03] tracking-[-0.04em] sm:text-[60px]">{BRAND.headline}</h1>
             <p className="mt-6 max-w-[46ch] text-[18px] leading-[28px] text-ink-2">
               <span className="text-ink">Buyers ask ChatGPT and Google AI what to choose.</span> Vayl records the answers, finds the pages behind them, and drafts the changes that help you get named.
             </p>

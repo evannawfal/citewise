@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import type { ProviderAdapter, ProviderCitation } from "./types";
-import { PermanentProviderError } from "./types";
+import { PermanentProviderError, VendorAccountError } from "./types";
 
 import { tokenCost, WEB_SEARCH_CALL_USD } from "@/lib/pricing";
 
@@ -26,9 +26,11 @@ export const openaiAdapter: ProviderAdapter = {
         store: false,
       });
     } catch (e) {
-      if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError || e instanceof OpenAI.BadRequestError) {
-        throw new PermanentProviderError(e.message);
+      // An empty balance arrives as a rate limit with its own code
+      if (e instanceof OpenAI.AuthenticationError || e instanceof OpenAI.PermissionDeniedError || (e instanceof OpenAI.RateLimitError && e.code === "insufficient_quota")) {
+        throw new VendorAccountError(e.message);
       }
+      if (e instanceof OpenAI.BadRequestError) throw new PermanentProviderError(e.message);
       throw e;
     }
 

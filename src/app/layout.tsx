@@ -1,15 +1,18 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { BRAND, SITE_URL } from "@/lib/brand";
 import "./globals.css";
 
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist-sans", display: "swap" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.APP_URL || "https://tryvayl.com"),
-  title: { default: "Vayl: see and change what AI says about your company", template: "%s | Vayl" },
-  description: "Vayl tracks how ChatGPT, Gemini, Google AI and other assistants answer your buyers' questions, finds the pages behind those answers, and drafts the fixes.",
-  openGraph: { siteName: "Vayl", type: "website" },
+  metadataBase: new URL(SITE_URL),
+  title: { default: BRAND.title, template: `%s | ${BRAND.name}` },
+  description: BRAND.description,
+  // "./" is the address of whichever page is being rendered
+  openGraph: { siteName: BRAND.name, type: "website", url: "./" },
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
 };
 
 // Runs before first paint so a saved light theme never flashes dark.

@@ -22,6 +22,13 @@ export type TermMatch = {
   ambiguous: boolean;
 };
 
+// Whether a name has `key` in it as whole words: "Mercury Insurance" has
+// "mercury", while "Vaylis" does not have "vayl"
+function hasWords(name: string, key: string) {
+  const words = tokenize(name).map((t) => t.c);
+  return words.some((_, i) => words.slice(i).some((_, n) => words.slice(i, i + n + 1).join("") === key));
+}
+
 const collapse = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 type Tok = { start: number; end: number; c: string; raw: string };
@@ -76,7 +83,8 @@ export function findMatches(text: string, companies: Matchable[], notConfusedWit
       const sentence = sentenceAround(text, start, end).text.toLowerCase();
       const excluded =
         company.exclusions.some((x) => x && sentence.includes(x.toLowerCase())) ||
-        notConfusedWith.some((n) => (n.domain && sentence.includes(n.domain.toLowerCase())) || (n.name && sentence.includes(n.name.toLowerCase()) && collapse(n.name) !== key));
+        // Lookalikes are the brand's own, so they never cancel a competitor
+        (company.isBrand && notConfusedWith.some((n) => (n.domain && sentence.includes(n.domain.toLowerCase())) || (n.name && sentence.includes(n.name.toLowerCase()) && collapse(n.name) !== key && hasWords(n.name, key))));
       if (!excluded) {
         const raw = toks.slice(i, i + n).map((t) => t.raw).join("");
         // A lowercase single word that is also a plain English word is the

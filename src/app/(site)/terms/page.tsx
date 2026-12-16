@@ -1,6 +1,6 @@
 import { Legal } from "@/components/site/legal";
 
-export const metadata = { title: "Terms", alternates: { canonical: "/terms" } };
+export const metadata = { title: "Terms", description: "The terms for using Vayl: accounts, your content, AI output, payment and ending an account.", alternates: { canonical: "/terms" } };
 
 export default function Terms() {
   return (

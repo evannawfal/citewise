@@ -48,3 +48,7 @@ export class VendorAccountError extends PermanentProviderError {}
 // A queued task that ended without an answer. Polling it again cannot help,
 // but a new task might.
 export class TaskFailedError extends Error {}
+
+// Worth trying again, but not for a while: the vendor refuses the same request
+// when it comes back too soon.
+export class RetryLaterError extends Error {}

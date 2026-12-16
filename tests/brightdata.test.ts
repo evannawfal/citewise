@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { brightDataAiModeAdapter, brightDataAiOverviewAdapter, brightDataChatGptAdapter, brightDataCopilotAdapter, countryCode } from "@/lib/providers/brightdata";
-import { PermanentProviderError, TaskFailedError } from "@/lib/providers/types";
+import { PermanentProviderError, RetryLaterError, TaskFailedError, VendorAccountError } from "@/lib/providers/types";
 
 // Responses follow Bright Data's documented shapes; nothing here is live.
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vayl-bd-"));
@@ -14,13 +14,13 @@ process.env.BRIGHTDATA_SERP_ZONE = "serp1";
 
 const opts = { locale: "en-CA", market: "Canada" };
 let calls: { url: string; body: Record<string, unknown> | undefined }[] = [];
-const serve = (reply: (url: string) => { json: unknown; status?: number }) =>
+const serve = (reply: (url: string) => { json: unknown; status?: number; headers?: Record<string, string> }) =>
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init?: RequestInit) => {
       calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const r = reply(url);
-      return new Response(typeof r.json === "string" ? r.json : JSON.stringify(r.json), { status: r.status ?? 200 });
+      return new Response(typeof r.json === "string" ? r.json : JSON.stringify(r.json), { status: r.status ?? 200, headers: r.headers });
     }),
   );
 
@@ -121,6 +121,24 @@ describe("Bright Data answers", () => {
     serve(() => ({ json: {} }));
     await expect(brightDataAiOverviewAdapter.collect("x", opts)).rejects.toThrow("no Google results page");
   });
+
+  it("reads why a search page is empty, and knows when to try it again", async () => {
+    const ask = () => brightDataAiOverviewAdapter.collect("x", opts);
+    const failure = async (r: { json: unknown; status?: number; headers?: Record<string, string> }) => {
+      serve(() => r);
+      return ask().then(() => null, (e: Error) => e);
+    };
+    const empty = await failure({ json: "" });
+    expect(empty).toBeInstanceOf(RetryLaterError);
+    expect(empty!.message).toBe("Bright Data could not read the page: it sent an empty reply");
+    expect((await failure({ json: "", headers: { "x-brd-err-msg": "challenge page detected" } }))!.message).toBe("Bright Data could not read the page: challenge page detected");
+    const refused = await failure({ json: "", status: 429, headers: { "x-brd-error": "This query recently failed" } });
+    expect(refused).toBeInstanceOf(RetryLaterError);
+    expect(refused!.message).toBe("Bright Data HTTP 429: This query recently failed");
+    // Waiting does not fix a bad key
+    expect(await failure({ json: "Invalid credentials", status: 401 })).toBeInstanceOf(VendorAccountError);
+    expect(await failure({ json: "", headers: { "x-brd-err-msg": "Account is suspended" } })).toBeInstanceOf(VendorAccountError);
+  });
 });
 
 describe("a scan through Bright Data", () => {
@@ -135,7 +153,7 @@ describe("a scan through Bright Data", () => {
     const { eq, sql } = await import("drizzle-orm");
     const { createProject } = await import("@/lib/services/projects");
     const { createRun } = await import("@/lib/scans");
-    const { claim, complete } = await import("@/lib/jobs/queue");
+    const { claim, complete, fail } = await import("@/lib/jobs/queue");
     const { handle } = await import("@/lib/jobs/worker");
     const db = await getDb();
     await db.insert(s.workspaces).values({ id: "ws_b", name: "B", plan: { promptCap: 10, cadence: "manual", platforms: ["chatgpt"], monthlyCredits: 0, claudeAddon: false } });
@@ -169,6 +187,27 @@ describe("a scan through Bright Data", () => {
     expect(jobs).toBe(4);
     stuck = false;
     expect((await finish(runId)).status).toBe("succeeded");
+
+    // An AI Overview that comes back empty waits out Bright Data's 15 seconds
+    // each time, and five empty replies do not lose the answer
+    let empties = 0;
+    serve(() => ({ json: empties++ < 5 ? "" : { general: {}, ai_overview: { texts: [{ snippet: "Try Wave." }], references: [{ href: "https://wave.com/" }] } } }));
+    await db.update(s.projects).set({ platforms: ["google_ai_overview"] }).where(eq(s.projects.id, pid));
+    const overview = await createRun(pid, "manual");
+    for (let i = 0; i < 6; i++) {
+      await db.execute(sql`update jobs set run_after = now() where status = 'queued'`);
+      for (const j of await claim("collect", 10)) {
+        const before = Date.now();
+        await handle(j).then(() => complete(j.id), (e) => fail(j, e));
+        const [after] = await db.select().from(s.jobs).where(eq(s.jobs.id, j.id));
+        if (after.status === "queued") expect(after.runAfter.getTime() - before).toBeGreaterThan(15_000);
+      }
+    }
+    await finish(overview.runId);
+    const [shown] = await db.select().from(s.answers).where(eq(s.answers.runId, overview.runId));
+    expect(shown).toMatchObject({ status: "succeeded", text: "Try Wave.", error: null });
+    expect(empties).toBe(6);
+    await db.update(s.projects).set({ platforms: ["chatgpt"] }).where(eq(s.projects.id, pid));
 
     const late = await createRun(pid, "manual");
     process.env.BRIGHTDATA_MONTHLY_LIMIT = "1";

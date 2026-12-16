@@ -1,6 +1,6 @@
 import { Band, Cell, Closing, Opener, Say, TextLink } from "@/components/site/frame";
 import { ApiFigure, Window } from "@/components/site/figures";
-import { SITE_URL } from "@/components/site/url";
+import { SITE_URL } from "@/lib/brand";
 import { OPS } from "@/lib/api/ops";
 
 export const metadata = { title: "Integrations", description: "Connect Vayl to Claude, ChatGPT, GitHub, Webflow, Slack, Search Console and your own code.", alternates: { canonical: "/product/integrations" } };

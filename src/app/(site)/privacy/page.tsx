@@ -1,6 +1,6 @@
 import { Legal } from "@/components/site/legal";
 
-export const metadata = { title: "Privacy", alternates: { canonical: "/privacy" } };
+export const metadata = { title: "Privacy", description: "What Vayl collects, who processes it, and how to ask for a copy, a correction or deletion.", alternates: { canonical: "/privacy" } };
 
 export default function Privacy() {
   return (

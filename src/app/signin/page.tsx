@@ -6,7 +6,7 @@ import { GATE_COOKIE, validGateCookie } from "@/lib/gate";
 import { Logo } from "@/components/logo";
 import { EmailSignIn } from "./email-form";
 
-export const metadata = { title: "Sign in" };
+export const metadata = { title: "Sign in", description: "Sign in to Vayl with an approved Google account.", alternates: { canonical: "/signin" } };
 
 export default async function SignIn({ searchParams }: { searchParams: Promise<{ error?: string; next?: string }> }) {
   const { error, next: rawNext } = await searchParams;

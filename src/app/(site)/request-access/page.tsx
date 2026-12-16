@@ -1,7 +1,7 @@
 import { Band, TextLink } from "@/components/site/frame";
 import { RequestForm } from "./form";
 
-export const metadata = { title: "Request access", description: "Ask for a Vayl account.", alternates: { canonical: "/request-access" } };
+export const metadata = { title: "Request access", description: "Ask for a Vayl account. Accounts open a few at a time: send your website and work email, and sign in with Google once approved.", alternates: { canonical: "/request-access" } };
 
 export default async function RequestAccess({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
   const { from } = await searchParams;

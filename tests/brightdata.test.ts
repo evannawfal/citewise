@@ -66,6 +66,28 @@ describe("Bright Data answers", () => {
     expect(r.raw).not.toHaveProperty("answer_html");
   });
 
+  it("turns wordless links into citation marks and joins links to one page", async () => {
+    serve(snapshot({ answer_text_markdown: "Wave is free. [](https://a.com/x) Zoho too.", citations: [{ url: "https://a.com/x" }, { url: "https://b.com/p#:~:text=one" }, { url: "https://b.com/p#:~:text=two" }] }));
+    const r = (await brightDataCopilotAdapter.poll("sd_1"))!;
+    expect(r.text).toBe("Wave is free. Zoho too.");
+    expect(r.citations.map((c) => [c.url, c.end ?? null])).toEqual([["https://a.com/x", 13], ["https://b.com/p", null]]);
+  });
+
+  it("finds the full page behind AI Mode's shortened and redirected sources", async () => {
+    const pages: Record<string, string> = { g1: "https://www.forbes.com/best-crm", g2: "https://b.com/guide" };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const to = pages[new URL(url).searchParams.get("url") ?? ""];
+        if (to) return new Response("moved", { status: 302, headers: { location: to } });
+        return new Response(JSON.stringify(url.includes("/progress/") ? { status: "ready" } : [{ answer_text_markdown: "\\[Highlight start\\] [Wave](/goto?url=g9) \\[Highlight end\\] is best.", answer_html: '<a class="x" href="/goto?url=g1" ping="y">', citations: [{ url: "https://www.forbes.com/" }, { url: "https://www.google.com/goto?url=g2" }, { url: "https://c.com/" }] }]));
+      }),
+    );
+    const r = (await brightDataAiModeAdapter.poll("sd_1"))!;
+    expect(r.text).toBe("Wave is best.");
+    expect(r.citations.map((c) => c.url)).toEqual(["https://www.forbes.com/best-crm", "https://b.com/guide", "https://c.com/"]);
+  });
+
   it("separates failed jobs from refused requests", async () => {
     serve(snapshot({ error: "blocked", error_code: "global_rate_limit" }));
     await expect(brightDataChatGptAdapter.poll("sd_1")).rejects.toBeInstanceOf(TaskFailedError);
@@ -78,18 +100,19 @@ describe("Bright Data answers", () => {
   });
 
   it("reads an AI Overview, and tells none shown from a bad page", async () => {
-    serve(() => ({
-      json: {
+    serve((url) => ({
+      json: url.includes("google.com/goto") ? "" : {
         general: {},
         ai_overview: {
-          texts: [{ type: "paragraph", snippet: "Good options:" }, { type: "list", title: "Small teams", list: [{ snippet: "Wave: . Opens in new tabFree plan" }] }],
-          references: [{ href: "https://wave.com", title: "Wave" }, { href: "https://wave.com" }],
+          texts: [{ type: "paragraph", snippet: "With [Highlight start] Wave [Highlight end], it is free.\u2060NerdWallet +2 NerdWallet +2" }, { type: "paragraph", snippet: "It is quick (24 hours). Credibly", links: [{ link: "https://credibly.com" }], image: { image: "data:" } }, { type: "list", title: "Small teams", list: [{ snippet: "Wave: . Opens in new tabFree plan" }] }],
+          references: [{ href: "https://wave.com", title: "Wave" }, { href: "https://wave.com" }, { href: "https://www.google.com/goto?url=abc", domain: "https://xero.com" }],
         },
       },
     }));
     const r = await brightDataAiOverviewAdapter.collect("best invoicing app", opts);
-    expect(r.text).toBe("Good options:\n\nSmall teams\n- Wave: Free plan");
-    expect(r.citations.map((c) => c.url)).toEqual(["https://wave.com"]);
+    expect(r.text).toBe("With Wave, it is free.\n\nIt is quick (24 hours).\n\nSmall teams\n- Wave: Free plan");
+    expect(r.citations.map((c) => c.url)).toEqual(["https://wave.com", "https://xero.com"]);
+    expect(JSON.stringify(r.raw)).not.toContain("data:");
     expect(calls[0].body).toMatchObject({ zone: "serp1", format: "raw" });
     const q = new URL(String(calls[0].body!.url)).searchParams;
     expect([q.get("gl"), q.get("hl"), q.get("brd_ai_overview"), q.get("brd_json")]).toEqual(["ca", "en", "2", "1"]);
@@ -131,10 +154,26 @@ describe("a scan through Bright Data", () => {
     expect(first).toMatchObject({ status: "succeeded", model: "chatgpt-app-brightdata:gpt-5" });
     expect(first.costUsd).toBeCloseTo(0.0015);
 
+    // A job that never finishes is replaced too
+    let stuck = true;
+    serve((url) => {
+      if (url.includes("/trigger")) return { json: { snapshot_id: `sd_${++jobs}` } };
+      if (stuck) return { json: { status: "running" } };
+      return snapshot(record)(url);
+    });
+    const { runId } = await createRun(pid, "manual");
+    await finish(runId);
+    expect(jobs).toBe(3);
+    await db.execute(sql`update answers set raw = jsonb_set(raw, '{pendingTask,submittedAt}', '0') where run_id = ${runId}`);
+    await finish(runId);
+    expect(jobs).toBe(4);
+    stuck = false;
+    expect((await finish(runId)).status).toBe("succeeded");
+
     process.env.BRIGHTDATA_MONTHLY_LIMIT = "1";
     const second = await finish((await createRun(pid, "manual")).runId);
     delete process.env.BRIGHTDATA_MONTHLY_LIMIT;
-    expect(jobs).toBe(2);
+    expect(jobs).toBe(4);
     expect(second.status).toBe("failed");
     expect(second.error).toContain("monthly Bright Data limit");
   });

@@ -141,7 +141,12 @@ export async function collectAnswer(answerId: string, attempt: number, maxAttemp
       }
       if (!got) {
         const maxWait = adapter.maxWaitMs?.(opts) ?? 30 * 60_000;
-        if (Date.now() - pending.submittedAt > maxWait) throw new PermanentProviderError(`The vendor did not return an answer within ${Math.round(maxWait / 60_000)} minutes`);
+        if (Date.now() - pending.submittedAt > maxWait) {
+          const tries = pending.tries ?? 1;
+          if (!adapter.replaceStale || tries >= 3) throw new PermanentProviderError(`The vendor did not return an answer within ${Math.round(maxWait / 60_000)} minutes`);
+          await submit(tries + 1);
+          return "done";
+        }
         await enqueue("collect", { answerId: a.id }, { delayMs: adapter.pollDelayMs?.(opts) ?? 30_000 });
         return "done";
       }

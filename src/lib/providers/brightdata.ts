@@ -68,10 +68,39 @@ export function countryCode(market: string): string {
 
 const languageOf = (locale: string) => (locale.split("-")[0] || "en").toLowerCase();
 
+// Google's pages link out through redirects ("/goto?url=..."). Returns the
+// page behind one, or null when Google does not say.
+const REDIRECT = /^https:\/\/www\.google\.[a-z.]+\/(goto|url)\?/;
+async function behindRedirect(href: string): Promise<string | null> {
+  // Google only redirects GET, not HEAD
+  for (let i = 0; i < 2; i++)
+    try {
+      const res = await fetch(href, { redirect: "manual", signal: AbortSignal.timeout(8000) });
+      const to = res.headers.get("location");
+      // An unread body holds its connection, and the other links wait for it
+      await res.body?.cancel();
+      if (to && /^https?:/.test(to) && !/^https?:\/\/([a-z]+\.)?google\.[a-z.]+\/(sorry|goto|url)/.test(to)) return to;
+    } catch {}
+  return null;
+}
+
+const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).hostname.replace(/^www\./, "") : "");
+const isHomepage = (url: string) => URL.canParse(url) && new URL(url).pathname === "/" && !new URL(url).search;
+
+// AI Mode's records often cut a source down to its homepage. The full link is
+// in the page, behind a redirect; source cards come last, so the last link to
+// a site is the one to keep.
+async function fullLinks(html: string): Promise<Map<string, string>> {
+  const hrefs = [...new Set([...html.matchAll(/<a [^>]*href="((?:https:\/\/www\.google\.com)?\/goto\?url=[^"]+)"/g)].map((m) => new URL(m[1].replace(/&amp;/g, "&"), "https://www.google.com").href))].slice(-40);
+  const pages = await Promise.all(hrefs.map(behindRedirect));
+  return new Map(pages.flatMap((u) => (u ? [[hostOf(u), u] as const] : [])));
+}
+
 type Cited = { url?: string; title?: string | null; cited?: boolean };
 type AnswerRecord = {
   answer_text?: string | null;
   answer_text_markdown?: string | null;
+  answer_html?: string | null;
   citations?: Cited[] | null;
   search_sources?: Cited[] | null;
   web_search_triggered?: boolean | null;
@@ -81,16 +110,50 @@ type AnswerRecord = {
   error_code?: string;
 };
 
-function parse(model: string, r: AnswerRecord): ProviderResult {
-  const text = cleanMarkdown(r.answer_text_markdown || r.answer_text || "");
+// Gemini links to the sentence it used (#:~:text=...), which would make one
+// page look like several
+const pageUrl = (url: string) => url.replace(/#?:~:text=.*$/, "");
+
+// Copilot marks sources with links that have no words: "[](https://...)".
+// Take them out of the text and remember where they stood.
+function liftEmptyLinks(md: string): { text: string; ends: Map<string, number> } {
+  const ends = new Map<string, number>();
+  let text = "";
+  let from = 0;
+  for (const m of md.matchAll(/[ \t]*\[\]\(([^)\s]+)\)/g)) {
+    text += md.slice(from, m.index);
+    from = m.index + m[0].length;
+    const url = pageUrl(m[1]);
+    if (!ends.has(url)) ends.set(url, text.length);
+  }
+  return { text: text + md.slice(from), ends };
+}
+
+// Screen-reader markers, and links that only lead to a Google redirect
+const withoutGoogleMarks = (md: string) => md.replace(/\[Highlight (?:start|end)\][ \t]*/g, "").replace(/\[([^\]]*)\]\((?:https:\/\/www\.google\.com)?\/goto\?[^)]*\)/g, "$1");
+
+async function parse(model: string, r: AnswerRecord): Promise<ProviderResult> {
+  const { text, ends } = liftEmptyLinks(withoutGoogleMarks(cleanMarkdown(r.answer_text_markdown || r.answer_text || "")).trim());
   if (!text) throw new TaskFailedError("Bright Data returned an empty answer");
   const seen = new Set<string>();
   // `cited: false` marks pages listed under "More" that the answer never used
-  const sources = (r.citations ?? []).filter((c): c is Cited & { url: string } => !!c.url && c.cited !== false && !seen.has(c.url) && !!seen.add(c.url));
+  const cited = (r.citations ?? []).filter((c) => c.url && c.cited !== false);
+  const full = model.startsWith("google-ai-mode") && cited.some((c) => isHomepage(c.url!)) ? await fullLinks(r.answer_html ?? "") : null;
+  const pages = await Promise.all(
+    cited.map(async (c) => {
+      const url = REDIRECT.test(c.url!) ? await behindRedirect(c.url!) : isHomepage(c.url!) ? (full?.get(hostOf(c.url!)) ?? c.url!) : c.url!;
+      return { url: url && pageUrl(url), title: c.title };
+    }),
+  );
+  const sources = pages.flatMap((c) => {
+    const { url } = c;
+    return url && !seen.has(url) && seen.add(url) ? [{ url, title: c.title }] : [];
+  });
   return {
     text,
-    citations: placeCitations(text, sources),
-    searchPerformed: r.web_search_triggered ?? sources.length > 0,
+    citations: placeCitations(text, sources).map((c) => (c.end == null && ends.has(c.url) ? { ...c, start: null, end: ends.get(c.url) } : c)),
+    // The flag is sometimes false on an answer that cites pages
+    searchPerformed: r.web_search_triggered || sources.length > 0,
     model: r.model ? `${model}:${r.model}` : model,
     costUsd: USD,
     // The records also carry the page's HTML several times over
@@ -127,7 +190,9 @@ function scraper(a: { id: PlatformId; model: string; dataset: string; input: (pr
       return parse(a.model, r);
     },
     pollDelayMs: (opts) => (opts.urgent ? 20_000 : 90_000),
-    maxWaitMs: () => 45 * 60_000,
+    // Most finish in one to five minutes; a few never do
+    maxWaitMs: (opts) => (opts.urgent ? 12 : 30) * 60_000,
+    replaceStale: true,
   };
 }
 
@@ -164,12 +229,20 @@ export const brightDataCopilotAdapter = scraper({
 // ---------------------------------------------------------------------------
 // Google AI Overviews via the SERP API, which answers in one call
 // ---------------------------------------------------------------------------
-type Block = { type?: string; title?: string; snippet?: string; list?: Block[] };
-type Overview = { texts?: Block[] | null; references?: { href?: string; title?: string }[] | null };
+type Block = { type?: string; title?: string; snippet?: string; list?: Block[]; links?: { text?: string; link?: string }[] };
+type Overview = { texts?: Block[] | null; references?: { href?: string; title?: string; domain?: string }[] | null };
+
+// A snippet ends with the label of its source button ("NerdWallet +2"), which
+// would otherwise be counted as the answer naming that brand.
+function withoutSourceLabel(b: Block): string {
+  const t = (b.snippet ?? "").replace(/\s*\[Highlight (?:start|end)\]\s*/g, " ").replace(/ ([,.;:!?])/g, "$1");
+  if (t.includes("\u2060")) return t.slice(0, t.indexOf("\u2060"));
+  return b.links?.some((l) => !l.text) ? t.replace(/([.!?)])\s+[^.!?]{1,40}$/, "$1") : t;
+}
 
 function blockText(b: Block): string {
   const items = (b.list ?? []).map(blockText).filter(Boolean).map((t) => `- ${t}`);
-  return [b.title, b.snippet, items.join("\n")]
+  return [b.title, withoutSourceLabel(b), items.join("\n")]
     .filter(Boolean)
     .join("\n")
     // Text Google adds for screen readers on every link
@@ -184,21 +257,26 @@ export const brightDataAiOverviewAdapter: ProviderAdapter = {
     const zone = process.env.BRIGHTDATA_SERP_ZONE;
     if (!zone) throw new PermanentProviderError("BRIGHTDATA_SERP_ZONE is not set");
     const q = new URLSearchParams({ q: prompt.slice(0, 700), gl: countryCode(opts.market).toLowerCase(), hl: languageOf(opts.locale), brd_ai_overview: "2", brd_json: "1" });
-    const { json } = await call(SERP, { zone, url: `https://www.google.com/search?${q}`, format: "raw" }, 120_000);
+    const { json } = await call(SERP, { zone, url: `https://www.google.com/search?${q}`, format: "raw" }, 110_000);
     const page = json as { general?: unknown; organic?: unknown; ai_overview?: Overview | null } | null;
     // A page that was not a results page must not count as "no overview shown"
     if (!page?.general && !page?.organic && !page?.ai_overview) throw new Error("Bright Data returned no Google results page");
     const o = page.ai_overview;
     const text = (o?.texts ?? []).map(blockText).filter(Boolean).join("\n\n");
     const seen = new Set<string>();
-    const refs = (o?.references ?? []).flatMap((r) => (r.href && !seen.has(r.href) && seen.add(r.href) ? [{ url: r.href, title: r.title }] : []));
+    const found = await Promise.all(
+      // When the redirect cannot be read, the site itself is still right
+      (o?.references ?? []).map(async (r) => ({ url: r.href && REDIRECT.test(r.href) ? ((await behindRedirect(r.href)) ?? r.domain) : (r.href ?? r.domain), title: r.title })),
+    );
+    const refs = found.flatMap((r) => (r.url && !seen.has(r.url) && seen.add(r.url) ? [{ url: r.url, title: r.title }] : []));
     return {
       text,
       citations: placeCitations(text, refs),
       searchPerformed: !!text,
       model: "google-ai-overview-brightdata",
       costUsd: USD,
-      raw: { ai_overview: o ?? null },
+      // Without the inline pictures, which are most of its size
+      raw: { ai_overview: JSON.parse(JSON.stringify(o ?? null, (k, v) => (/^(image|icon)/.test(k) ? undefined : v))) },
     };
   },
 };

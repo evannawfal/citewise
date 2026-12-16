@@ -34,6 +34,8 @@ export interface ProviderAdapter {
   queueEnabled?(): boolean;
   pollDelayMs?(opts: CollectOptions): number;
   maxWaitMs?(opts: CollectOptions): number;
+  // Submit a new task when one outlasts maxWaitMs, instead of giving up
+  replaceStale?: boolean;
 }
 
 // Errors the worker should not retry (bad key, unsupported request).

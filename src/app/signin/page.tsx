@@ -47,7 +47,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
             {!googleConfigured() && !email &&<p className="text-[13px] text-ink-2">Sign-in is not configured. Set AUTH_GOOGLE_ID and AUTH_GOOGLE_SECRET.</p>}
           </div>
         </div>
-        <p className="text-[12px] text-ink-3">Answers are collected through each provider&apos;s official API or a licensed data source.</p>
+        <p className="text-[12px] text-ink-3">Every answer is kept with its date, engine, market and links.</p>
       </section>
       <aside className="hidden lg:flex items-center justify-center bg-raised border-l border-line p-12">
         <figure className="max-w-[520px] w-full bg-card border border-line rounded-[4px] shadow-pop p-6">

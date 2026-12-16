@@ -122,10 +122,10 @@ export function HomePage() {
         <Opener title="Before you ask for access" />
         <Faq
           items={[
-            { q: "How does Vayl collect the answers?", a: "Through each provider's official API or a licensed data source. Each stored answer keeps its date, engine, market and links, so you can open it and check." },
+            { q: "How does Vayl collect the answers?", a: "Vayl asks your questions on each engine, on the schedule you choose, and stores the whole answer. Each one keeps its date, engine, market and links, so you can open it and check." },
             { q: "Can you promise that AI will recommend us?", a: "No. Engines change their answers and nobody outside controls them. Vayl shows what is said now, which pages it rests on, and whether the answers moved after a change." },
             { q: "Will Vayl change our website?", a: "Only through the destinations you connect. GitHub changes arrive as pull requests and Webflow items as drafts. Automatic publishing is a setting you turn on yourself." },
-            { q: "Which countries and languages work?", a: "You choose a market and language for each project, and the questions are asked for that market." },
+            { q: "Which countries and languages work?", a: "You choose a market and language for each project, and most engines are asked from that market. Copilot has no country setting, and Gemini is not available for European markets." },
             { q: "Why is access by request?", a: "We are opening accounts a few at a time. Send your website and work email, and once approved you sign in with Google." },
           ]}
         />

@@ -2,12 +2,12 @@ import type { Cadence, PlatformId } from "@/db/schema";
 import { CADENCE_DAYS } from "@/lib/plans";
 
 // The models (or collection routes) each engine can use, with what one answer
-// costs. Prices were read from vendor pages in December 2026. DataForSEO
-// prices are exact; the API ones assume two searches, 15,000 to 20,000 input
+// costs. Prices were read from vendor pages in December 2026. Bright
+// Data and DataForSEO prices are exact; the API ones assume two searches, 15,000 to 20,000 input
 // tokens and about 1,200 output tokens, so treat them as a guide. What a scan
 // really cost is recorded on its answers.
 
-export type Credential = "dataforseo" | "openai" | "gemini" | "perplexity" | "copilot" | "anthropic";
+export type Credential = "brightdata" | "brightdata_serp" | "dataforseo" | "openai" | "gemini" | "perplexity" | "copilot" | "anthropic";
 
 export type EngineModel = {
   id: string;
@@ -25,25 +25,37 @@ const flat = (n: number) => ({ scheduled: n, manual: n });
 const QUEUED = { scheduled: 0.0012, manual: 0.0024 };
 const LIVE = flat(0.004);
 
+// Bright Data charges the same either way, after 5,000 free a month
+const BRIGHT = flat(0.0015);
+
 type RealPlatform = Exclude<PlatformId, "demo">;
 
 const CATALOG: Record<RealPlatform, EngineModel[]> = {
   chatgpt: [
-    { id: "chatgpt-app", label: "ChatGPT app", method: "ChatGPT app answers via DataForSEO", note: "What people see in the app", needs: "dataforseo", usd: QUEUED },
+    { id: "chatgpt-app-brightdata", label: "ChatGPT app (Bright Data)", method: "ChatGPT app answers via Bright Data", note: "Free for the first 5,000 answers a month, shared by all engines", needs: "brightdata", usd: BRIGHT },
+    { id: "chatgpt-app", label: "ChatGPT app (DataForSEO)", method: "ChatGPT app answers via DataForSEO", note: "What people see in the app", needs: "dataforseo", usd: QUEUED },
     { id: "gpt-5.6-luna", label: "GPT-5.6 Luna (API)", method: "OpenAI Responses API with web search", note: "API answers, which differ from the app", needs: "openai", usd: flat(0.024) },
     { id: "gpt-5.4-mini", label: "GPT-5.4 mini (API)", method: "OpenAI Responses API with web search", note: "API answers, which differ from the app", needs: "openai", usd: flat(0.037) },
     { id: "gpt-5.5", label: "GPT-5.5 (API)", method: "OpenAI Responses API with web search", note: "API answers, which differ from the app", needs: "openai", usd: flat(0.131) },
   ],
   gemini: [
-    { id: "gemini-app", label: "Gemini app", method: "Gemini app answers via DataForSEO", note: "What people see in the app", needs: "dataforseo", usd: QUEUED },
+    { id: "gemini-app-brightdata", label: "Gemini app (Bright Data)", method: "Gemini app answers via Bright Data", note: "Free for the first 5,000 answers a month, shared by all engines. Not available for European markets", needs: "brightdata", usd: BRIGHT },
+    { id: "gemini-app", label: "Gemini app (DataForSEO)", method: "Gemini app answers via DataForSEO", note: "What people see in the app", needs: "dataforseo", usd: QUEUED },
     { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (API)", method: "Gemini API with Google Search grounding", note: "Google bills every search; its terms limit analysing these results", needs: "gemini", usd: flat(0.046) },
   ],
   google_ai_overview: [
-    { id: "google-ai-overview", label: "Google results page", method: "Google SERP via DataForSEO (licensed data vendor)", note: "Some questions show no overview", needs: "dataforseo", usd: QUEUED },
+    { id: "google-ai-overview-brightdata", label: "Google results page (Bright Data)", method: "Google results page via Bright Data", note: "Free for the first 5,000 answers a month, shared by all engines. Some questions show no overview", needs: "brightdata_serp", usd: BRIGHT },
+    { id: "google-ai-overview", label: "Google results page (DataForSEO)", method: "Google SERP via DataForSEO (licensed data vendor)", note: "Some questions show no overview", needs: "dataforseo", usd: QUEUED },
   ],
-  google_ai_mode: [{ id: "google-ai-mode", label: "Google AI Mode", method: "Google AI Mode via DataForSEO (licensed data vendor)", note: "What people see in AI Mode", needs: "dataforseo", usd: QUEUED }],
+  google_ai_mode: [
+    { id: "google-ai-mode-brightdata", label: "Google AI Mode (Bright Data)", method: "Google AI Mode via Bright Data", note: "Free for the first 5,000 answers a month, shared by all engines", needs: "brightdata", usd: BRIGHT },
+    { id: "google-ai-mode", label: "Google AI Mode (DataForSEO)", method: "Google AI Mode via DataForSEO (licensed data vendor)", note: "What people see in AI Mode", needs: "dataforseo", usd: QUEUED },
+  ],
   perplexity: [{ id: "perplexity/sonar", label: "Sonar (API)", method: "Perplexity Agent API with search", note: "API answers, which differ from the app", needs: "perplexity", usd: flat(0.0055) }],
-  copilot: [{ id: "copilot-search", label: "Your data vendor", method: "Copilot answers via a licensed data vendor", note: "Priced by the vendor you connect", needs: "copilot", usd: null }],
+  copilot: [
+    { id: "copilot-search-brightdata", label: "Copilot Search (Bright Data)", method: "Copilot Search in Bing via Bright Data", note: "Free for the first 5,000 answers a month, shared by all engines. Cannot be set to a country", needs: "brightdata", usd: BRIGHT },
+    { id: "copilot-search", label: "Your data vendor", method: "Copilot answers via a licensed data vendor", note: "Priced by the vendor you connect", needs: "copilot", usd: null },
+  ],
   claude: [
     { id: "claude-haiku-5-5", label: "Claude Haiku 5.5", method: "Anthropic Messages API with web search", note: "Cheapest; may name fewer small brands", needs: "anthropic", usd: flat(0.023) },
     { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", method: "Anthropic Messages API with web search", note: "On Claude's free plan", needs: "anthropic", usd: flat(0.075) },
@@ -54,6 +66,10 @@ const CATALOG: Record<RealPlatform, EngineModel[]> = {
 export function credentialSet(c: Credential): boolean {
   const e = process.env;
   switch (c) {
+    case "brightdata":
+      return !!e.BRIGHTDATA_API_KEY;
+    case "brightdata_serp":
+      return !!(e.BRIGHTDATA_API_KEY && e.BRIGHTDATA_SERP_ZONE);
     case "dataforseo":
       return !!(e.DATAFORSEO_LOGIN && e.DATAFORSEO_PASSWORD);
     case "openai":
@@ -71,9 +87,10 @@ export function credentialSet(c: Credential): boolean {
 
 // Where ChatGPT answers come from when a project has not chosen. The app route
 // costs a fraction of the API and is what buyers see. CHATGPT_SOURCE overrides.
-function chatGptSource(): "dataforseo" | "openai" {
+function chatGptSource(): "brightdata" | "dataforseo" | "openai" {
   const forced = process.env.CHATGPT_SOURCE;
-  if (forced === "openai" || forced === "dataforseo") return forced;
+  if (forced === "openai" || forced === "dataforseo" || forced === "brightdata") return forced;
+  if (credentialSet("brightdata")) return "brightdata";
   return credentialSet("dataforseo") ? "dataforseo" : "openai";
 }
 
@@ -82,21 +99,23 @@ export function defaultEngineModel(platform: PlatformId): string {
   const e = process.env;
   switch (platform) {
     case "chatgpt":
-      return chatGptSource() === "dataforseo" ? "chatgpt-app" : (e.OPENAI_ANSWER_MODEL ?? "gpt-5.6-luna");
+      return { brightdata: "chatgpt-app-brightdata", dataforseo: "chatgpt-app", openai: e.OPENAI_ANSWER_MODEL ?? "gpt-5.6-luna" }[chatGptSource()];
     case "gemini":
       // Setting GEMINI_MODEL asks for the API even when the app is available
       if (e.GEMINI_MODEL && credentialSet("gemini")) return e.GEMINI_MODEL;
+      if (credentialSet("brightdata")) return "gemini-app-brightdata";
       return credentialSet("dataforseo") ? "gemini-app" : (e.GEMINI_MODEL ?? "gemini-3.5-flash-lite");
     case "perplexity":
       return e.PERPLEXITY_MODEL ?? "perplexity/sonar";
     case "claude":
       return e.ANTHROPIC_ANSWER_MODEL ?? "claude-sonnet-5-5";
     case "google_ai_overview":
-      return "google-ai-overview";
+      return credentialSet("brightdata_serp") ? "google-ai-overview-brightdata" : "google-ai-overview";
     case "google_ai_mode":
-      return "google-ai-mode";
+      return credentialSet("brightdata") ? "google-ai-mode-brightdata" : "google-ai-mode";
     case "copilot":
-      return "copilot-search";
+      // A collector someone set up on purpose wins
+      return credentialSet("brightdata") && !credentialSet("copilot") ? "copilot-search-brightdata" : "copilot-search";
     case "demo":
       return "demo-sample";
   }

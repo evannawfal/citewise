@@ -5,6 +5,7 @@ import { openaiAdapter } from "./openai";
 import { anthropicAdapter } from "./anthropic";
 import { geminiAdapter, perplexityAdapter, copilotAdapter } from "./others";
 import { aiModeAdapter, aiOverviewAdapter, dataForSeoChatGptAdapter, dataForSeoGeminiAdapter } from "./dataforseo";
+import { brightDataAiModeAdapter, brightDataAiOverviewAdapter, brightDataChatGptAdapter, brightDataCopilotAdapter, brightDataGeminiAdapter } from "./brightdata";
 import { demoAdapter } from "./demo";
 
 // One fixed interface per provider (section 4.2). ChatGPT and Gemini can be
@@ -14,21 +15,24 @@ import { demoAdapter } from "./demo";
 export function adapterFor(platform: PlatformId, opts: { demo: boolean; model?: string }): ProviderAdapter {
   if (opts.demo || platform === "demo") return demoAdapter(platform);
   const model = opts.model ?? defaultEngineModel(platform);
+  const brightData = model.endsWith("-brightdata");
   switch (platform) {
     case "chatgpt":
+      if (brightData) return brightDataChatGptAdapter;
       return model === "chatgpt-app" ? dataForSeoChatGptAdapter : openaiAdapter;
     case "gemini":
+      if (brightData) return brightDataGeminiAdapter;
       return model === "gemini-app" ? dataForSeoGeminiAdapter : geminiAdapter;
     case "claude":
       return anthropicAdapter;
     case "perplexity":
       return perplexityAdapter;
     case "google_ai_overview":
-      return aiOverviewAdapter;
+      return brightData ? brightDataAiOverviewAdapter : aiOverviewAdapter;
     case "google_ai_mode":
-      return aiModeAdapter;
+      return brightData ? brightDataAiModeAdapter : aiModeAdapter;
     case "copilot":
-      return copilotAdapter;
+      return brightData ? brightDataCopilotAdapter : copilotAdapter;
   }
 }
 

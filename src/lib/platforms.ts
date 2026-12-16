@@ -13,12 +13,12 @@ export type PlatformInfo = {
 };
 
 export const PLATFORMS: PlatformInfo[] = [
-  { id: "chatgpt", label: "ChatGPT", short: "ChatGPT", requires: "DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD (or OPENAI_API_KEY)", method: "ChatGPT app answers via DataForSEO" },
-  { id: "gemini", label: "Gemini", short: "Gemini", requires: "DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD (or GEMINI_API_KEY)", method: "Gemini app answers via DataForSEO" },
-  { id: "google_ai_overview", label: "Google AI Overviews", short: "AI Overviews", requires: "DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD", method: "Google SERP via DataForSEO (licensed data vendor)" },
-  { id: "google_ai_mode", label: "Google AI Mode", short: "AI Mode", requires: "DATAFORSEO_LOGIN, DATAFORSEO_PASSWORD", method: "Google AI Mode via DataForSEO (licensed data vendor)" },
+  { id: "chatgpt", label: "ChatGPT", short: "ChatGPT", requires: "BRIGHTDATA_API_KEY (or DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD, or OPENAI_API_KEY)", method: "ChatGPT app answers via Bright Data" },
+  { id: "gemini", label: "Gemini", short: "Gemini", requires: "BRIGHTDATA_API_KEY (or DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD, or GEMINI_API_KEY)", method: "Gemini app answers via Bright Data" },
+  { id: "google_ai_overview", label: "Google AI Overviews", short: "AI Overviews", requires: "BRIGHTDATA_API_KEY and BRIGHTDATA_SERP_ZONE (or DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD)", method: "Google results page via Bright Data" },
+  { id: "google_ai_mode", label: "Google AI Mode", short: "AI Mode", requires: "BRIGHTDATA_API_KEY (or DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD)", method: "Google AI Mode via Bright Data" },
   { id: "perplexity", label: "Perplexity", short: "Perplexity", requires: "PERPLEXITY_API_KEY", method: "Perplexity Agent API with search" },
-  { id: "copilot", label: "Microsoft Copilot", short: "Copilot", requires: "COPILOT_DATA_URL", method: "Copilot answers via a licensed data vendor" },
+  { id: "copilot", label: "Microsoft Copilot", short: "Copilot", requires: "BRIGHTDATA_API_KEY (or COPILOT_DATA_URL)", method: "Copilot Search in Bing via Bright Data" },
   { id: "claude", label: "Claude", short: "Claude", requires: "ANTHROPIC_API_KEY", method: "Anthropic Messages API with web search", addon: true },
   { id: "demo", label: "Demo engine", short: "Demo", requires: "nothing", method: "Generated sample answers for the demo workspace" },
 ];

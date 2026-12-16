@@ -130,7 +130,7 @@ describe("DataForSEO queue for Google and Gemini", () => {
 
 describe("ChatGPT markdown cleanup", () => {
   it("drops images and unescapes punctuation", async () => {
-    const { cleanMarkdown } = await import("@/lib/providers/dataforseo");
+    const { cleanMarkdown } = await import("@/lib/providers/text");
     expect(cleanMarkdown("Pick **FreshBooks**\\.\n\n![logo](https://img/x.png)\n\n\n**1\\. Wave** \\- free")).toBe("Pick **FreshBooks**.\n\n**1. Wave** - free");
   });
 

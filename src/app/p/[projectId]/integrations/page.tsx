@@ -65,7 +65,7 @@ export default async function Integrations({ params, searchParams }: { params: P
             <Link href={`/p/${projectId}/settings`} className="underline underline-offset-2">
               Settings
             </Link>
-            . Engines are used only through official APIs or a licensed data vendor. Google AI Overviews, AI Mode and Copilot have no first-party answer API.
+            . Engines are used only through official APIs or a data vendor. Google AI Overviews, AI Mode and Copilot have no first-party answer API.
           </p>
         </Panel>
 

@@ -1,4 +1,5 @@
-import type { ProviderAdapter, ProviderCitation, ProviderResult, CollectOptions } from "./types";
+import type { ProviderAdapter, ProviderResult, CollectOptions } from "./types";
+import { cleanMarkdown, placeCitations } from "./text";
 import { PermanentProviderError } from "./types";
 import type { PlatformId } from "@/db/schema";
 
@@ -57,6 +58,9 @@ const languageOf = (locale: string) => (locale.split("-")[0] || "en").toLowerCas
 // reach the engine as different words unless they are escaped.
 const keywordOf = (prompt: string, max: number) => prompt.slice(0, max).replace(/%/g, "%25").replace(/\+/g, "%2B");
 
+// Named for ChatGPT, the first engine to use the queue; it covers them all.
+const dataForSeoQueueEnabled = () => process.env.DATAFORSEO_CHATGPT_METHOD !== "live";
+
 type Task = Record<string, unknown>;
 
 // Queue methods: standard (up to 45 min, cheapest) for scheduled scans,
@@ -91,6 +95,7 @@ function dfsAdapter<R>(a: { id: PlatformId; model: string; path: string; task: (
       if (!r) return null;
       return a.parse(r, null, { task_id: t.id, result: r });
     },
+    queueEnabled: dataForSeoQueueEnabled,
     pollDelayMs: (opts) => (opts.urgent ? 20_000 : 90_000),
     maxWaitMs: (opts) => (opts.urgent ? 20 * 60_000 : 90 * 60_000),
   };
@@ -108,26 +113,6 @@ type AppResult = {
   search_results?: { url?: string; title?: string }[] | null;
   fan_out_queries?: string[] | null;
 };
-
-// Place each citation's number where the answer links to it, when it does.
-function placeCitations(text: string, sources: { url: string; title?: string | null }[]): ProviderCitation[] {
-  return sources.map((s) => {
-    const i = text.indexOf(s.url);
-    if (i < 0) return { url: s.url, title: s.title ?? null };
-    const close = text.indexOf(")", i);
-    return { url: s.url, title: s.title ?? null, start: null, end: close > 0 ? close + 1 : i + s.url.length };
-  });
-}
-
-// The app's markdown escapes punctuation (\.) and embeds product images;
-// keep the words and links.
-export function cleanMarkdown(md: string): string {
-  return md
-    .replace(/!\[[^\]]*\]\([^)]*\)\s*/g, "")
-    .replace(/\\([\\`*_{}[\]()#+\-.!|>~$])/g, "$1")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
 
 function appResult(app: "chatgpt-app" | "gemini-app", r: AppResult, cost: number | null, raw: unknown): ProviderResult {
   const text = cleanMarkdown(r.markdown ?? "");
@@ -167,9 +152,6 @@ export const dataForSeoGeminiAdapter = dfsAdapter<AppResult>({
   task: appTask,
   parse: (r, cost, raw) => appResult("gemini-app", r, cost, raw),
 });
-
-// Named for ChatGPT, the first engine to use the queue; it covers them all.
-export const dataForSeoQueueEnabled = () => process.env.DATAFORSEO_CHATGPT_METHOD !== "live";
 
 // ---------------------------------------------------------------------------
 // Google AI Overviews and AI Mode via the SERP API

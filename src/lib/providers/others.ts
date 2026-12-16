@@ -1,5 +1,5 @@
 import type { ProviderAdapter, ProviderCitation, ProviderResult } from "./types";
-import { PermanentProviderError } from "./types";
+import { PermanentProviderError, VendorAccountError } from "./types";
 import { countryFromLocale } from "./openai";
 import { GEMINI_SEARCH_USD, tokenCost } from "@/lib/pricing";
 
@@ -11,10 +11,11 @@ async function postJson(url: string, body: unknown, headers: Record<string, stri
     signal: AbortSignal.timeout(120_000),
   });
   const text = await res.text();
-  if (res.status === 401 || res.status === 403 || res.status === 400 || res.status === 404) {
-    throw new PermanentProviderError(`HTTP ${res.status}: ${text.slice(0, 300)}`);
-  }
-  if (!res.ok) throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+  const msg = `HTTP ${res.status}: ${text.slice(0, 300)}`;
+  // Google reports a bad key as a bad request
+  if ([401, 402, 403].includes(res.status) || (res.status === 400 && /API key not valid/i.test(text))) throw new VendorAccountError(msg);
+  if (res.status === 400 || res.status === 404) throw new PermanentProviderError(msg);
+  if (!res.ok) throw new Error(msg);
   return JSON.parse(text);
 }
 

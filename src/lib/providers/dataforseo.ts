@@ -1,6 +1,6 @@
 import type { ProviderAdapter, ProviderResult, CollectOptions } from "./types";
 import { cleanMarkdown, placeCitations } from "./text";
-import { PermanentProviderError } from "./types";
+import { PermanentProviderError, VendorAccountError } from "./types";
 import type { PlatformId } from "@/db/schema";
 
 // DataForSEO: a licensed data vendor that collects answers from the consumer
@@ -13,12 +13,23 @@ export const dataForSeoConfigured = () => !!(process.env.DATAFORSEO_LOGIN && pro
 function auth() {
   const login = process.env.DATAFORSEO_LOGIN;
   const pass = process.env.DATAFORSEO_PASSWORD;
-  if (!login || !pass) throw new PermanentProviderError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set");
+  if (!login || !pass) throw new VendorAccountError("DATAFORSEO_LOGIN and DATAFORSEO_PASSWORD are not set");
   return "Basic " + Buffer.from(`${login}:${pass}`).toString("base64");
 }
 
 // Task codes that mean "not finished yet" rather than "failed"
 const PENDING = new Set([40601, 40602, 20100]);
+
+// Codes about the account: login, verification, balance, spending limit,
+// subscription and IP rules (docs.dataforseo.com/v3/appendix/errors)
+const ACCOUNT = new Set([40100, 40104, 40200, 40201, 40203, 40204, 40207, 40208, 40210]);
+const NO_RESULTS = 40102;
+
+// The same codes arrive on the whole response or on the task inside it
+function codeError(code: number, message: string): Error {
+  if (ACCOUNT.has(code)) return new VendorAccountError(message);
+  return code === NO_RESULTS ? new PermanentProviderError(message) : new Error(message);
+}
 
 type DfsTask<R> = { id: string; status_code: number; status_message: string; cost?: number; result: R[] | null };
 type DfsEnvelope<R> = { status_code: number; status_message: string; cost?: number; tasks?: DfsTask<R>[] };
@@ -37,19 +48,32 @@ export async function dfs<R>(path: string, body?: unknown, timeoutMs = 130_000):
   } catch {}
   // The envelope's own code says more than the HTTP status, when there is one
   if (!env?.status_code) {
-    if (res.status === 401 || res.status === 403) throw new PermanentProviderError(`DataForSEO rejected the credentials (HTTP ${res.status})`);
-    if (res.status === 402) throw new PermanentProviderError("DataForSEO account has no balance left");
+    if (res.status === 401 || res.status === 403) throw new VendorAccountError(`DataForSEO rejected the credentials (HTTP ${res.status})`);
+    if (res.status === 402) throw new VendorAccountError("DataForSEO account has no balance left");
     throw new Error(`DataForSEO HTTP ${res.status}: ${text.slice(0, 300)}`);
   }
   // 40xxx at the envelope level means the request itself is wrong, unpaid,
   // or (on a task_get) not finished
   if (env.status_code >= 40000) {
     if (PENDING.has(env.status_code)) return { ...env, tasks: [{ id: "", status_code: env.status_code, status_message: env.status_message, result: null }] };
-    const permanent = [40100, 40101, 40102, 40103, 40104, 40200, 40201, 40202, 40210].includes(env.status_code);
-    const msg = `DataForSEO ${env.status_code}: ${env.status_message}`;
-    throw permanent ? new PermanentProviderError(msg) : new Error(msg);
+    throw codeError(env.status_code, `DataForSEO ${env.status_code}: ${env.status_message}`);
   }
   return env;
+}
+
+// Why the account cannot pay for a scan costing `usd`, or null. Reading the
+// account is free. A check that cannot be made never blocks a scan.
+export async function dataForSeoProblem(usd: number): Promise<string | null> {
+  let balance: number | undefined;
+  try {
+    const env = await dfs<{ money?: { balance?: number } }>("/v3/appendix/user_data", undefined, 10_000);
+    balance = env.tasks?.[0]?.result?.[0]?.money?.balance;
+  } catch (e) {
+    if (e instanceof VendorAccountError) return e.message;
+    console.warn("[preflight] DataForSEO:", (e as Error).message.replace(/[\r\n]/g, " "));
+  }
+  if (balance === undefined || (balance > 0 && balance >= usd)) return null;
+  return `the DataForSEO balance is US$${balance.toFixed(2)} and this scan needs about US$${usd.toFixed(2)}. Add funds, or pick another source for these engines in Settings`;
 }
 
 const languageOf = (locale: string) => (locale.split("-")[0] || "en").toLowerCase();
@@ -74,7 +98,7 @@ function dfsAdapter<R>(a: { id: PlatformId; model: string; path: string; task: (
       const env = await dfs<R>(`${a.path}/live/advanced`, [a.task(prompt, opts)]);
       const t = env.tasks?.[0];
       if (!t) throw new Error("DataForSEO returned no task");
-      if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
+      if (t.status_code >= 40000) throw codeError(t.status_code, `DataForSEO task ${t.status_code}: ${t.status_message}`);
       const r = t.result?.[0];
       if (!r) throw new Error("DataForSEO returned no result");
       return a.parse(r, t.cost ?? env.cost ?? null, { task_id: t.id, result: r });
@@ -82,7 +106,7 @@ function dfsAdapter<R>(a: { id: PlatformId; model: string; path: string; task: (
     async submit(prompt, opts) {
       const env = await dfs<unknown>(`${a.path}/task_post`, [{ ...a.task(prompt, opts), priority: opts.urgent ? 2 : 1 }], 30_000);
       const t = env.tasks?.[0];
-      if (!t || t.status_code >= 40000) throw new Error(`DataForSEO could not queue the task: ${t?.status_code} ${t?.status_message ?? env.status_message}`);
+      if (!t || t.status_code >= 40000) throw codeError(t?.status_code ?? 0, `DataForSEO could not queue the task: ${t?.status_code} ${t?.status_message ?? env.status_message}`);
       return { taskId: t.id, costUsd: t.cost ?? null };
     },
     async poll(taskId) {
@@ -90,7 +114,7 @@ function dfsAdapter<R>(a: { id: PlatformId; model: string; path: string; task: (
       const t = env.tasks?.[0];
       if (!t) return null;
       if (PENDING.has(t.status_code)) return null;
-      if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
+      if (t.status_code >= 40000) throw codeError(t.status_code, `DataForSEO task ${t.status_code}: ${t.status_message}`);
       const r = t.result?.[0];
       if (!r) return null;
       return a.parse(r, null, { task_id: t.id, result: r });

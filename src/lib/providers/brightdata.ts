@@ -2,7 +2,7 @@ import { and, gte, like, ne, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import type { PlatformId } from "@/db/schema";
 import { cleanMarkdown, placeCitations } from "./text";
-import { PermanentProviderError, TaskFailedError, type ProviderAdapter, type ProviderResult } from "./types";
+import { PermanentProviderError, TaskFailedError, VendorAccountError, type ProviderAdapter, type ProviderResult } from "./types";
 
 // Bright Data: reads the consumer apps (ChatGPT, Gemini, Copilot Search), AI
 // Mode and Google's results page. The first 5,000 records a month are free,
@@ -17,7 +17,7 @@ export const BRIGHTDATA_SUFFIX = "-brightdata";
 
 function headers() {
   const key = process.env.BRIGHTDATA_API_KEY;
-  if (!key) throw new PermanentProviderError("BRIGHTDATA_API_KEY is not set");
+  if (!key) throw new VendorAccountError("BRIGHTDATA_API_KEY is not set");
   return { authorization: `Bearer ${key}`, "content-type": "application/json" };
 }
 
@@ -31,9 +31,9 @@ async function call(url: string, body?: unknown, timeoutMs = 30_000): Promise<{ 
   const text = await res.text();
   if (!res.ok) {
     const msg = `Bright Data HTTP ${res.status}: ${(res.headers.get("x-brd-error") ?? text).slice(0, 300)}`;
-    // Bad key, no balance or a rejected input: trying again changes nothing
-    const permanent = [400, 401, 402, 403, 404].includes(res.status) || /suspended/i.test(msg);
-    throw permanent ? new PermanentProviderError(msg) : new Error(msg);
+    if ([401, 402, 403].includes(res.status) || /suspended/i.test(msg)) throw new VendorAccountError(msg);
+    // A rejected input: trying again changes nothing
+    throw [400, 404].includes(res.status) ? new PermanentProviderError(msg) : new Error(msg);
   }
   try {
     return { status: res.status, json: JSON.parse(text) };
@@ -179,7 +179,8 @@ function scraper(a: { id: PlatformId; model: string; dataset: string; input: (pr
       const p = (await call(`${API}/progress/${id}`)).json as { status?: string; error_message?: string } | null;
       if (p?.status === "failed" || p?.status === "canceled") {
         const msg = `Bright Data job ${p.status}: ${p.error_message ?? "no details"}`;
-        throw /suspended|activate|validation/i.test(msg) ? new PermanentProviderError(msg) : new TaskFailedError(msg);
+        if (/suspended|activate/i.test(msg)) throw new VendorAccountError(msg);
+        throw /validation/i.test(msg) ? new PermanentProviderError(msg) : new TaskFailedError(msg);
       }
       if (p?.status !== "ready") return null;
       const { status, json } = await call(`${API}/snapshot/${id}?format=json`);
@@ -255,7 +256,7 @@ export const brightDataAiOverviewAdapter: ProviderAdapter = {
   defaultModel: () => "google-ai-overview-brightdata",
   async collect(prompt, opts) {
     const zone = process.env.BRIGHTDATA_SERP_ZONE;
-    if (!zone) throw new PermanentProviderError("BRIGHTDATA_SERP_ZONE is not set");
+    if (!zone) throw new VendorAccountError("BRIGHTDATA_SERP_ZONE is not set");
     const q = new URLSearchParams({ q: prompt.slice(0, 700), gl: countryCode(opts.market).toLowerCase(), hl: languageOf(opts.locale), brd_ai_overview: "2", brd_json: "1" });
     const { json } = await call(SERP, { zone, url: `https://www.google.com/search?${q}`, format: "raw" }, 110_000);
     const page = json as { general?: unknown; organic?: unknown; ai_overview?: Overview | null } | null;
@@ -287,15 +288,52 @@ export const brightDataAiOverviewAdapter: ProviderAdapter = {
 // Bright Data does not stop at the end of the free credits: the balance goes
 // negative and the account is suspended. Stop a little short of 5,000 unless
 // the server says otherwise. Set 0 for no cap.
-export async function assertBrightDataAllowance(answerId: string) {
-  const cap = Number(process.env.BRIGHTDATA_MONTHLY_LIMIT ?? 4900);
-  if (!cap) return;
+const monthlyCap = () => Number(process.env.BRIGHTDATA_MONTHLY_LIMIT ?? 4900);
+
+async function usedThisMonth(exceptAnswerId = "") {
   const now = new Date();
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const db = await getDb();
   const [{ n }] = await db
     .select({ n: sql<number>`count(*)::int` })
     .from(s.answers)
-    .where(and(gte(s.answers.createdAt, month), like(s.answers.model, `%${BRIGHTDATA_SUFFIX}%`), ne(s.answers.id, answerId)));
-  if (Number(n) >= cap) throw new PermanentProviderError(`The monthly Bright Data limit of ${cap} answers is used up. It resets on the 1st; BRIGHTDATA_MONTHLY_LIMIT raises it.`);
+    .where(and(gte(s.answers.createdAt, month), like(s.answers.model, `%${BRIGHTDATA_SUFFIX}%`), ne(s.answers.id, exceptAnswerId)));
+  return Number(n);
+}
+
+export async function assertBrightDataAllowance(answerId: string) {
+  const cap = monthlyCap();
+  if (cap && (await usedThisMonth(answerId)) >= cap) throw new VendorAccountError(`The monthly Bright Data limit of ${cap} answers is used up. It resets on the 1st; BRIGHTDATA_MONTHLY_LIMIT raises it.`);
+}
+
+// Account pages are free to read, but a key made for collecting answers may
+// not be allowed to (403). That says nothing about whether it can collect.
+async function accountPage<T>(path: string): Promise<T | null> {
+  const res = await fetch(`https://api.brightdata.com/${path}`, { headers: headers(), signal: AbortSignal.timeout(10_000) });
+  if (res.status === 401) throw new VendorAccountError("Bright Data rejected the API key (HTTP 401)");
+  return res.ok ? ((await res.json()) as T) : null;
+}
+
+// Why the account cannot supply this many answers, or null. A check that
+// cannot be made never blocks a scan.
+export async function brightDataProblem(answers: number): Promise<string | null> {
+  const cap = monthlyCap();
+  if (cap) {
+    const left = Math.max(0, cap - (await usedThisMonth()));
+    if (left < answers) return `${left} of the ${cap} Bright Data answers allowed this month are left and this scan needs ${answers}. The count resets on the 1st; BRIGHTDATA_MONTHLY_LIMIT raises it`;
+  }
+  try {
+    const [tier, funds] = await Promise.all([
+      accountPage<{ is_enabled?: boolean; left_credits?: number }>("trials/free_tier"),
+      accountPage<{ balance?: number; credit?: number; prepayment?: number }>("customer/balance"),
+    ]);
+    if (typeof tier?.left_credits !== "number" || typeof funds?.balance !== "number" || funds.prepayment) return null;
+    const paid = answers - (tier.is_enabled ? tier.left_credits : 0);
+    const money = funds.balance + (funds.credit ?? 0);
+    if (paid > 0 && money < paid * USD) return `Bright Data has ${tier.left_credits} free answers and US$${money.toFixed(2)} left, and this scan needs ${answers} answers. Add funds at Bright Data`;
+  } catch (e) {
+    if (e instanceof VendorAccountError) return e.message;
+    console.warn("[preflight] Bright Data:", (e as Error).message.replace(/[\r\n]/g, " "));
+  }
+  return null;
 }

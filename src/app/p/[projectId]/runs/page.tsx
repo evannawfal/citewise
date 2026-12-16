@@ -124,7 +124,7 @@ export default async function Runs({ params, searchParams }: { params: Promise<{
         )}
       </Panel>
       <p className="mt-3 text-[12px] text-ink-3">
-        Calls run at most {process.env.COLLECT_CONCURRENCY ?? 4} at a time and are retried three times (2 s, 8 s, 30 s) before being recorded as failed. One scan runs at a time per project.
+        Calls run at most {process.env.COLLECT_CONCURRENCY ?? 4} at a time and are retried three times (2 s, 8 s, 30 s) before being recorded as failed. When a vendor refuses the account (a bad key or no balance), the scan stops asking it. One scan runs at a time per project.
       </p>
     </>
   );

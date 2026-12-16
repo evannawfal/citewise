@@ -3,7 +3,7 @@ import { getDb, schema as s } from "@/db";
 import { id } from "@/lib/ids";
 import { claim, complete, fail, recoverStale, resetAllRunning, type Job, type QueueName } from "./queue";
 import { markDraining } from "./kick";
-import { collectAnswer, createRun, finalizeRun } from "@/lib/scans";
+import { collectAnswer, createRun, finalizeRun, PreflightError, reportBlockedScan } from "@/lib/scans";
 
 // Bounded concurrency per queue (NF06). Collection calls are slow and paid,
 // so at most COLLECT_CONCURRENCY run at once.
@@ -171,6 +171,7 @@ export async function schedule() {
       console.warn(`[scheduler] ${p.id}:`, (e as Error).message);
       // Push the next attempt out an hour so a misconfigured project does not spin
       await db.update(s.projects).set({ nextScanAt: new Date(Date.now() + 3_600_000) }).where(eq(s.projects.id, p.id));
+      if (e instanceof PreflightError) await reportBlockedScan(p.id, e.message);
     }
   }
 }

@@ -170,8 +170,10 @@ describe("a scan through Bright Data", () => {
     stuck = false;
     expect((await finish(runId)).status).toBe("succeeded");
 
+    const late = await createRun(pid, "manual");
     process.env.BRIGHTDATA_MONTHLY_LIMIT = "1";
-    const second = await finish((await createRun(pid, "manual")).runId);
+    const second = await finish(late.runId);
+    await expect(createRun(pid, "manual")).rejects.toThrow("0 of the 1 Bright Data answers allowed this month are left");
     delete process.env.BRIGHTDATA_MONTHLY_LIMIT;
     expect(jobs).toBe(4);
     expect(second.status).toBe("failed");

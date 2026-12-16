@@ -41,6 +41,10 @@ export interface ProviderAdapter {
 // Errors the worker should not retry (bad key, unsupported request).
 export class PermanentProviderError extends Error {}
 
+// The vendor refused the account, not the question: a bad key, no balance or
+// a suspended account. Every other call to that vendor would fail the same way.
+export class VendorAccountError extends PermanentProviderError {}
+
 // A queued task that ended without an answer. Polling it again cannot help,
 // but a new task might.
 export class TaskFailedError extends Error {}

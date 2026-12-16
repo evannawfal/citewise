@@ -1,6 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ProviderAdapter, ProviderCitation } from "./types";
-import { PermanentProviderError } from "./types";
+import { PermanentProviderError, VendorAccountError } from "./types";
 import { countryFromLocale } from "./openai";
 
 import { tokenCost, WEB_SEARCH_CALL_USD } from "@/lib/pricing";
@@ -43,9 +43,11 @@ export const anthropicAdapter: ProviderAdapter = {
         messages.push({ role: "assistant", content: msg.content });
       }
     } catch (e) {
-      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.BadRequestError) {
-        throw new PermanentProviderError(e.message);
+      // An empty balance arrives as a bad request that says so
+      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || (e instanceof Anthropic.APIError && /credit balance/i.test(e.message))) {
+        throw new VendorAccountError(e.message);
       }
+      if (e instanceof Anthropic.BadRequestError) throw new PermanentProviderError(e.message);
       throw e;
     }
     msg = msg!;

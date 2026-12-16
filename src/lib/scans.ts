@@ -1,17 +1,21 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import type { PlatformId, RunSettings } from "@/db/schema";
 import { id } from "@/lib/ids";
 import { enqueue, enqueueMany } from "@/lib/jobs/queue";
-import { adapterFor, PermanentProviderError, TaskFailedError, type ProviderResult } from "@/lib/providers";
+import { adapterFor, PermanentProviderError, TaskFailedError, VendorAccountError, type ProviderResult } from "@/lib/providers";
 import { assertBrightDataAllowance, BRIGHTDATA_SUFFIX } from "@/lib/providers/brightdata";
-import { resolveEngineModel } from "@/lib/engine-models";
-import { platformConfigured } from "@/lib/platforms";
+import { engineModel, resolveEngineModel } from "@/lib/engine-models";
+import { platformConfigured, platformInfo } from "@/lib/platforms";
+import { scanProblems } from "@/lib/preflight";
 import { ANALYZER_VERSION, analyzeAnswer } from "@/lib/analyzer";
 import { CADENCE_DAYS } from "@/lib/plans";
 import { notify } from "@/lib/notify";
 
 export class ConflictError extends Error {}
+
+// The scan was refused before any question was sent
+export class PreflightError extends ConflictError {}
 
 // Hard caps from section 4.6: one run at a time per project, and a daily cap.
 const MAX_RUNS_PER_DAY = Number(process.env.MAX_RUNS_PER_DAY ?? 6);
@@ -21,16 +25,21 @@ export function activePlatforms(project: { platforms: PlatformId[]; isDemo: bool
   return project.platforms.filter((p) => platformConfigured(p));
 }
 
-export async function createRun(projectId: string, trigger: "manual" | "schedule" | "api" | "onboarding") {
+async function assertIdle(projectId: string) {
   const db = await getDb();
-  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
-  if (!project) throw new Error("Project not found");
-
   const running = await db
     .select({ id: s.visibilityRuns.id })
     .from(s.visibilityRuns)
     .where(and(eq(s.visibilityRuns.projectId, projectId), inArray(s.visibilityRuns.status, ["queued", "running"])));
   if (running.length) throw new ConflictError("A scan is already running for this project.");
+}
+
+export async function createRun(projectId: string, trigger: "manual" | "schedule" | "api" | "onboarding") {
+  const db = await getDb();
+  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
+  if (!project) throw new Error("Project not found");
+
+  await assertIdle(projectId);
 
   const since = new Date(Date.now() - 86_400_000);
   const [{ n }] = await db
@@ -40,7 +49,7 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
   if (!project.isDemo && Number(n) >= MAX_RUNS_PER_DAY) throw new ConflictError(`The daily scan cap (${MAX_RUNS_PER_DAY}) has been reached for this project.`);
 
   const platforms = activePlatforms(project);
-  if (!platforms.length) throw new ConflictError("No connected answer engines. Add an API key for at least one platform in Settings.");
+  if (!platforms.length) throw new PreflightError(`None of this project's engines is connected. ${project.platforms.map((p) => `${platformInfo(p).label} needs ${platformInfo(p).requires}`).join("; ")}.`);
 
   const live = await db
     .select({ promptId: s.prompts.id, versionId: s.prompts.currentVersionId, intent: s.prompts.intent })
@@ -61,6 +70,14 @@ export async function createRun(projectId: string, trigger: "manual" | "schedule
     for (const platform of platforms)
       for (let rep = 1; rep <= repsFor(p.intent, project.repetitions); rep++)
         answerRows.push({ id: id("ans"), runId, projectId, promptId: p.promptId, promptVersionId: p.versionId!, platform, repetition: rep, status: "queued" });
+
+  if (!project.isDemo) {
+    const perEngine = Object.fromEntries(platforms.map((p) => [p, answerRows.filter((a) => a.platform === p).length]));
+    const problems = await scanProblems(perEngine, settings.models, isUrgent(trigger));
+    if (problems.length) throw new PreflightError(`The scan was not started. ${problems.join(" ")}`);
+    // The vendor checks take a moment, long enough for a second click
+    await assertIdle(projectId);
+  }
 
   await db.transaction(async (tx) => {
     await tx.insert(s.visibilityRuns).values({
@@ -188,9 +205,24 @@ export async function collectAnswer(answerId: string, attempt: number, maxAttemp
       .update(s.answers)
       .set({ status: "failed", error: (e as Error).message.slice(0, 2000), latencyMs: Date.now() - started, observedAt: new Date() })
       .where(eq(s.answers.id, a.id));
+    if (e instanceof VendorAccountError) await stopVendor(run, a.platform, (e as Error).message);
   }
   await maybeFinalize(a.runId);
   return "done";
+}
+
+const NOT_ASKED = "Not asked: ";
+
+// The vendor refused the account, so the run's remaining questions for it
+// would fail too. Tasks already submitted are still collected.
+async function stopVendor(run: typeof s.visibilityRuns.$inferSelect, platform: PlatformId, reason: string) {
+  const needs = (p: PlatformId) => engineModel(p, run.settings.models[p] ?? "")?.needs;
+  const same = run.platforms.filter((p) => p === platform || (needs(p) && needs(p) === needs(platform)));
+  const db = await getDb();
+  await db
+    .update(s.answers)
+    .set({ status: "failed", error: (NOT_ASKED + reason).slice(0, 2000), observedAt: new Date() })
+    .where(and(eq(s.answers.runId, run.id), eq(s.answers.status, "queued"), inArray(s.answers.platform, same), sql`${s.answers.raw} -> 'pendingTask' is null`));
 }
 
 async function maybeFinalize(runId: string) {
@@ -222,20 +254,22 @@ export async function finalizeRun(runId: string) {
 
   const [project] = await db.select().from(s.projects).where(eq(s.projects.id, run.projectId));
   const days = CADENCE_DAYS[project.cadence];
+  const nextScanAt = days ? new Date(now.getTime() + days * 86_400_000) : null;
   await db
     .update(s.projects)
-    .set({ lastScanAt: now, nextScanAt: days ? new Date(now.getTime() + days * 86_400_000) : null, setupState: project.setupState === "setup" && ok > 0 ? "active" : project.setupState })
+    .set({ lastScanAt: now, nextScanAt, setupState: project.setupState === "setup" && ok > 0 ? "active" : project.setupState })
     .where(eq(s.projects.id, project.id));
 
+  const scheduled = run.trigger === "schedule";
   await notify({
     workspaceId: project.workspaceId,
     projectId: project.id,
     category: status === "failed" ? "error" : "completion",
     eventType: status === "failed" ? "geo.scan.failed" : "geo.scan.completed",
-    title: status === "failed" ? "Scan failed" : status === "partial" ? "Scan finished with failures" : "Scan finished",
+    title: status === "failed" ? `${project.name}: ${scheduled ? "scheduled scan" : "scan"} failed` : status === "partial" ? "Scan finished with failures" : "Scan finished",
     message:
       status === "failed"
-        ? `None of the ${run.expectedTotal} answers could be collected. The first error is shown on the runs page.`
+        ? `None of the ${run.expectedTotal} answers could be collected. ${sentence((await failureReason(runId)) ?? "The errors are on the scans page")}${scheduled && nextScanAt ? ` The next scan is due ${nextScanAt.toISOString().slice(0, 10)}, or run one now once this is fixed.` : ""}`
         : `${ok} of ${run.expectedTotal} answers collected${failed ? `, ${failed} failed` : ""}.`,
     href: `/p/${project.id}/runs`,
   });
@@ -248,6 +282,44 @@ export async function finalizeRun(runId: string) {
       await startResearch(project.id, "first_scan");
     }
   }
+}
+
+const sentence = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
+
+// The most common error in a run
+export async function failureReason(runId: string): Promise<string | null> {
+  const db = await getDb();
+  const error = sql<string>`left(regexp_replace(${s.answers.error}, ${"^" + NOT_ASKED}, ''), 300)`;
+  const [r] = await db
+    .select({ error })
+    .from(s.answers)
+    .where(and(eq(s.answers.runId, runId), eq(s.answers.status, "failed"), sql`${s.answers.error} is not null`))
+    .groupBy(sql`1`)
+    .orderBy(sql`count(*) desc`)
+    .limit(1);
+  return r?.error ?? null;
+}
+
+// A scheduled scan that was refused has nobody watching. The scheduler tries
+// again every hour, so the owner hears about it once a day.
+export async function reportBlockedScan(projectId: string, reason: string) {
+  const db = await getDb();
+  const [told] = await db
+    .select({ id: s.notifications.id })
+    .from(s.notifications)
+    .where(and(eq(s.notifications.projectId, projectId), eq(s.notifications.eventType, "geo.scan.blocked"), gt(s.notifications.createdAt, new Date(Date.now() - 86_400_000))))
+    .limit(1);
+  if (told) return;
+  const [project] = await db.select().from(s.projects).where(eq(s.projects.id, projectId));
+  await notify({
+    workspaceId: project.workspaceId,
+    projectId,
+    category: "error",
+    eventType: "geo.scan.blocked",
+    title: `${project.name}: scheduled scan did not start`,
+    message: `${reason} It is tried again every hour.`,
+    href: `/p/${projectId}/runs`,
+  });
 }
 
 export async function latestRuns(projectId: string, limit = 20) {

@@ -5,6 +5,7 @@ import { id } from "@/lib/ids";
 import { llmAvailable, llmJson } from "@/lib/llm";
 import { loadProjectContext } from "@/lib/data/context";
 import { dataForSeoConfigured, dfs } from "@/lib/providers/dataforseo";
+import { VendorAccountError } from "@/lib/providers/types";
 import { similarity } from "./suggestions";
 
 // Category questions. Niche questions are written from the company's own
@@ -163,6 +164,14 @@ export async function measureDueDemand() {
     .innerJoin(s.projects, eq(s.projects.id, s.prompts.projectId))
     .where(and(eq(s.prompts.scope, "category"), ne(s.prompts.status, "archived"), eq(s.projects.isDemo, false), or(isNull(s.prompts.demandAt), lt(s.prompts.demandAt, stale))))
     .limit(20);
-  for (const r of rows) await measureDemand(r.projectId).catch((e) => console.warn(`[demand] ${r.projectId}:`, (e as Error).message));
+  for (const r of rows) {
+    try {
+      await measureDemand(r.projectId);
+    } catch (e) {
+      console.warn(`[demand] ${r.projectId}:`, (e as Error).message);
+      // No balance or a bad login fails for every project alike
+      if (e instanceof VendorAccountError) break;
+    }
+  }
   return rows.length;
 }

@@ -5,7 +5,7 @@ import { getDb, schema as s } from "@/db";
 import { overview, METRIC_DEFINITIONS } from "@/lib/metrics";
 import { platformInfo } from "@/lib/platforms";
 import { resolveEngineModel } from "@/lib/engine-models";
-import { runProgress } from "@/lib/scans";
+import { failureReason, runProgress } from "@/lib/scans";
 import { researchState } from "@/lib/research";
 import { KIND_LABEL, STATUS_LABEL } from "@/lib/labels";
 import { Bar, Delta, Empty, Fraction, Notice, PageHeader, Panel, Rate, Stat, Status, Tag, ButtonLink, fmtAgo, fmtPct } from "@/components/ui";
@@ -66,6 +66,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
   const leader = ov.leaderboard[0];
   const run = ov.latestRun;
   const runFailed = run && (run.status === "partial" || run.status === "failed");
+  const reason = run?.status === "failed" ? await failureReason(run.id) : null;
   const scanning = !!run && (run.status === "queued" || run.status === "running");
   const marks = doneActions.filter((a) => a.doneAt).map((a) => ({ date: a.doneAt!.toISOString().slice(0, 10), label: a.title, href: `${base}/plan/${a.id}` }));
   const verdictAction = nextUp.find((a) => a.status === "suggested") ?? nextUp[0];
@@ -123,7 +124,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
             body={
               runFailed ? (
                 <>
-                  The latest scan produced no usable answers.{" "}
+                  The latest scan collected no answers{reason ? `: ${reason}` : ""}.{" "}
                   <Link href={`${base}/runs`} className="underline underline-offset-2">
                     See the scan
                   </Link>
@@ -205,8 +206,10 @@ export default async function Overview({ params, searchParams }: { params: Promi
       )}
       {runFailed && (
         <div className="mb-4">
-          <Notice tone="warn">
-            Latest scan {run.status === "failed" ? "failed" : "is partial"}: some calls failed after three retries. They are excluded from every number below, not counted as absences.{" "}
+          <Notice tone={run.status === "failed" ? "error" : "warn"}>
+            {run.status === "failed"
+              ? `The latest ${run.trigger === "schedule" ? "scheduled " : ""}scan failed and collected no answers${reason ? `: ${reason}` : ""}. The numbers below come from earlier scans.`
+              : "Latest scan is partial: some calls failed. They are excluded from every number below, not counted as absences."}{" "}
             <Link href={`${base}/runs`} className="underline underline-offset-2">
               See the scan
             </Link>

@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { getDb, schema as s } from "@/db";
 import type { Role } from "@/db/schema";
 import { id, randomHex, sha256 } from "@/lib/ids";
-import { DEFAULT_PLAN } from "@/lib/plans";
+import { DEFAULT_PLAN, TRIAL_DAYS } from "@/lib/plans";
 import * as credits from "@/lib/credits";
 import { SESSION_COOKIE, nextMonth } from "@/lib/auth";
 import { appUrl } from "@/lib/notify";
@@ -107,7 +107,7 @@ export async function transferOwnership(workspaceId: string, actor: { userId: st
 export async function createWorkspace(userId: string, name: string) {
   const db = await getDb();
   const wid = id("ws");
-  await db.insert(s.workspaces).values({ id: wid, name, plan: DEFAULT_PLAN, trialEndsAt: new Date(Date.now() + 14 * 86_400_000), creditsResetAt: nextMonth() });
+  await db.insert(s.workspaces).values({ id: wid, name, plan: DEFAULT_PLAN, trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000), creditsResetAt: nextMonth() });
   await db.insert(s.memberships).values({ workspaceId: wid, userId, role: "owner" });
   await credits.grant(wid, DEFAULT_PLAN.monthlyCredits, "Monthly plan credits");
   await switchWorkspace(wid, userId);

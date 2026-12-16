@@ -32,6 +32,13 @@ describe("brand matching (F02)", () => {
     expect(m[0]?.ambiguous).toBe(true);
   });
 
+  it("keeps the brand and its competitors in a sentence that names a lookalike", () => {
+    const co = (key: string, name: string, isBrand = false): Matchable => ({ key, name, isBrand, terms: [name], exclusions: [] });
+    const names = (text: string, lookalike: string, brand = "Vayl") => findMatches(text, [co("brand", brand, true), co("v", "Vaylis"), co("s", "Semrush")], [{ name: lookalike }]).map((x) => x.name);
+    expect(names("Compare Semrush, Vaylis and Vayl.", "Vaylis")).toEqual(["Semrush", "Vaylis", "Vayl"]);
+    expect(names("Semrush and Mercury Insurance are unrelated.", "Mercury Insurance", "Mercury")).toEqual(["Semrush"]);
+  });
+
   it("ignores products named in notConfusedWith context", () => {
     const m = findMatches("HubSpot Coffee (hubspotcoffee.example) sells beans.", companies, [{ name: "HubSpot Coffee", domain: "hubspotcoffee.example" }]);
     expect(m.filter((x) => x.isBrand)).toHaveLength(0);

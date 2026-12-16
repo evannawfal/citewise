@@ -4,6 +4,7 @@ import { requireProject } from "@/lib/auth";
 import { getDb, schema as s } from "@/db";
 import { overview, METRIC_DEFINITIONS } from "@/lib/metrics";
 import { platformInfo } from "@/lib/platforms";
+import { resolveEngineModel } from "@/lib/engine-models";
 import { runProgress } from "@/lib/scans";
 import { researchState } from "@/lib/research";
 import { KIND_LABEL, STATUS_LABEL } from "@/lib/labels";
@@ -360,7 +361,7 @@ export default async function Overview({ params, searchParams }: { params: Promi
                       <Link href={`${base}?range=${rangeDays}&platform=${p.platform}`} className="hover:underline underline-offset-4">
                         {platformInfo(p.platform).label}
                       </Link>
-                      <div className="text-[11px] text-ink-3">{project.isDemo ? "Demo engine" : platformInfo(p.platform).method}</div>
+                      <div className="text-[11px] text-ink-3">{project.isDemo ? "Demo engine" : platformInfo(p.platform, resolveEngineModel(p.platform, project.engineModels)).method}</div>
                     </td>
                     <td className="num">
                       <Rate f={p.visibility} />

@@ -1,5 +1,6 @@
 import { and, eq, gte, sql } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
+import { platformInfo } from "@/lib/platforms";
 
 const PURPOSE_LABEL: Record<string, string> = {
   answer_labels: "Labelling answers",
@@ -22,10 +23,11 @@ const PURPOSE_LABEL: Record<string, string> = {
 export async function projectSpend(projectId: string, days = 30) {
   const db = await getDb();
   const since = new Date(Date.now() - days * 86_400_000);
-  const [collect] = await db
-    .select({ usd: sql<number>`coalesce(sum(${s.answers.costUsd}),0)`, n: sql<number>`count(*)::int` })
+  const collect = await db
+    .select({ platform: s.answers.platform, usd: sql<number>`coalesce(sum(${s.answers.costUsd}),0)`, n: sql<number>`count(*)::int` })
     .from(s.answers)
-    .where(and(eq(s.answers.projectId, projectId), gte(s.answers.observedAt, since)));
+    .where(and(eq(s.answers.projectId, projectId), gte(s.answers.observedAt, since)))
+    .groupBy(s.answers.platform);
   const rows = await db
     .select({ purpose: s.llmUsage.purpose, usd: sql<number>`coalesce(sum(${s.llmUsage.costUsd}),0)`, n: sql<number>`count(*)::int` })
     .from(s.llmUsage)
@@ -37,6 +39,6 @@ export async function projectSpend(projectId: string, days = 30) {
     const cur = byLabel.get(label) ?? { usd: 0, calls: 0 };
     byLabel.set(label, { usd: cur.usd + Number(r.usd), calls: cur.calls + Number(r.n) });
   }
-  const lines = [{ label: "Collecting answers", usd: Number(collect?.usd ?? 0), calls: Number(collect?.n ?? 0) }, ...[...byLabel.entries()].map(([label, v]) => ({ label, ...v }))].sort((a, b) => b.usd - a.usd);
+  const lines = [...collect.map((c) => ({ label: `${platformInfo(c.platform).label} answers`, usd: Number(c.usd), calls: Number(c.n) })), ...[...byLabel.entries()].map(([label, v]) => ({ label, ...v }))].sort((a, b) => b.usd - a.usd);
   return { days, lines, total: lines.reduce((t, l) => t + l.usd, 0) };
 }

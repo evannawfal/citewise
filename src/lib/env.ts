@@ -90,6 +90,7 @@ export const ENV: Record<string, Var> = {
   OPENAI_SMART_MODEL: { group: "analysis" },
   OPENAI_FAST_MODEL: { group: "analysis" },
   ANTHROPIC_ANALYSIS_MODEL: { group: "analysis" },
+  ANTHROPIC_FAST_MODEL: { group: "analysis" },
   LLM_BATCH: { group: "analysis", format: flag },
   MODEL_PRICES: { group: "analysis", format: json },
 

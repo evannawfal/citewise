@@ -239,7 +239,7 @@ export default async function AnswerDetail({ params, searchParams }: { params: P
           <Panel title="Call record">
             <dl className="grid grid-cols-[120px_1fr] gap-y-2 text-[13px]">
               <dt className="text-ink-3">Engine</dt>
-              <dd>{project.isDemo ? "Demo engine" : platformInfo(a.platform).method}</dd>
+              <dd>{project.isDemo ? "Demo engine" : platformInfo(a.platform, a.model ?? run?.settings.models[a.platform]).method}</dd>
               <dt className="text-ink-3">Model</dt>
               <dd className="font-mono text-[12px] break-all">{a.model ?? run?.settings.models[a.platform] ?? "n/a"}</dd>
               <dt className="text-ink-3">Observed</dt>

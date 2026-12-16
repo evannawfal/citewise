@@ -8,7 +8,7 @@ let client: OpenAI | undefined;
 
 export const openaiAdapter: ProviderAdapter = {
   id: "chatgpt",
-  defaultModel: () => process.env.OPENAI_ANSWER_MODEL ?? "gpt-5.5",
+  defaultModel: () => process.env.OPENAI_ANSWER_MODEL ?? "gpt-5.6-luna",
   async collect(prompt, opts) {
     client ??= new OpenAI();
     const model = opts.model ?? this.defaultModel();

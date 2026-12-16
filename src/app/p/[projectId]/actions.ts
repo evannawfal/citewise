@@ -24,6 +24,7 @@ import { billingConfigured } from "@/lib/billing";
 import { parsePlanInput } from "@/lib/plan-input";
 import { rerank } from "@/lib/research";
 import { REAL_PLATFORMS } from "@/lib/platforms";
+import { cleanEngineModels } from "@/lib/engine-models";
 import { done, guard, list, projectPath, str } from "@/lib/action-helpers";
 
 // Server actions are callable with any arguments, so every id passed in is
@@ -197,13 +198,16 @@ export async function projectSettingsAction(pid: string, fd: FormData) {
       const cadence = str(fd, "cadence") as Cadence;
       const known = new Set<string>(REAL_PLATFORMS.map((p) => p.id));
       const platforms = fd.getAll("platforms").map(String).filter((p) => known.has(p)) as PlatformId[];
+      if (!platforms.length) throw new Error("Nothing was saved: tick at least one engine to scan.");
+      const engineModels = cleanEngineModels(Object.fromEntries(REAL_PLATFORMS.map((p) => [p.id, str(fd, `model:${p.id}`)])));
       const repetitions = Math.min(3, Math.max(1, Number(str(fd, "repetitions") || 1)));
       const days = CADENCE_DAYS[cadence];
       await db
         .update(s.projects)
         .set({
           cadence,
-          platforms: platforms.length ? platforms : project.platforms,
+          platforms,
+          engineModels,
           repetitions,
           market: str(fd, "market") || project.market,
           focus: str(fd, "focus") || null,

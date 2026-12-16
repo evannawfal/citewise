@@ -29,6 +29,9 @@ export const projects = pgTable(
     market: text("market").notNull().default("United States"),
     description: text("description"),
     platforms: jsonb("platforms").$type<PlatformId[]>().notNull(),
+    // Model chosen per engine. An engine missing here uses the server default,
+    // so changing that default reaches every project that never chose.
+    engineModels: jsonb("engine_models").$type<Partial<Record<PlatformId, string>>>().notNull().default({}),
     cadence: text("cadence").$type<Cadence>().notNull().default("weekly"),
     repetitions: integer("repetitions").notNull().default(1),
     isDemo: boolean("is_demo").notNull().default(false),

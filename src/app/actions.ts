@@ -8,6 +8,7 @@ import { createSession, destroySession, emailSignInAllowed, findOrCreateUser, re
 import { suggestSetup, type SetupSuggestionT } from "@/lib/services/onboarding";
 import { createDemoProject, createProject } from "@/lib/services/projects";
 import { createRun } from "@/lib/scans";
+import { REAL_PLATFORMS } from "@/lib/platforms";
 
 export async function signInWithEmail(_: unknown, fd: FormData) {
   if (!emailSignInAllowed()) return { error: "Email sign-in is turned off on this server." };
@@ -57,6 +58,7 @@ const CreateInput = z.object({
   facts: z.array(z.object({ label: z.string(), value: z.string() })),
   competitors: z.array(z.object({ name: z.string(), domain: z.string().optional() })),
   prompts: z.array(z.object({ text: z.string(), topic: z.string(), persona: z.enum(["discoverer", "buyer", "evaluator"]), intent: z.enum(["comparison", "alternatives", "use_case", "purchase", "awareness"]), scope: z.enum(["niche", "category"]).optional(), keyword: z.string().nullable().optional() })),
+  platforms: z.array(z.enum(REAL_PLATFORMS.map((p) => p.id))).min(1).optional(),
   scanNow: z.boolean(),
 });
 

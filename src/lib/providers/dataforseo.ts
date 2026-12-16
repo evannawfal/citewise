@@ -1,8 +1,9 @@
 import type { ProviderAdapter, ProviderCitation, ProviderResult, CollectOptions } from "./types";
 import { PermanentProviderError } from "./types";
+import type { PlatformId } from "@/db/schema";
 
 // DataForSEO: a licensed data vendor that collects answers from the consumer
-// apps (ChatGPT) and from Google's AI surfaces. One login covers all three.
+// apps (ChatGPT, Gemini) and from Google's AI surfaces. One login covers all.
 
 const BASE = process.env.DATAFORSEO_BASE_URL ?? "https://api.dataforseo.com";
 
@@ -52,10 +53,53 @@ export async function dfs<R>(path: string, body?: unknown, timeoutMs = 130_000):
 
 const languageOf = (locale: string) => (locale.split("-")[0] || "en").toLowerCase();
 
+// DataForSEO decodes %## and "+" in keywords, so "50% off" or "C++" would
+// reach the engine as different words unless they are escaped.
+const keywordOf = (prompt: string, max: number) => prompt.slice(0, max).replace(/%/g, "%25").replace(/\+/g, "%2B");
+
+type Task = Record<string, unknown>;
+
+// Queue methods: standard (up to 45 min, cheapest) for scheduled scans,
+// priority (minutes, twice the price) when someone started the scan by hand.
+// The live method answers in one call and costs over three times the standard.
+function dfsAdapter<R>(a: { id: PlatformId; model: string; path: string; task: (prompt: string, opts: CollectOptions) => Task; parse: (r: R, cost: number | null, raw: { task_id: string; result: R }) => ProviderResult }): ProviderAdapter {
+  return {
+    id: a.id,
+    defaultModel: () => a.model,
+    async collect(prompt, opts) {
+      const env = await dfs<R>(`${a.path}/live/advanced`, [a.task(prompt, opts)]);
+      const t = env.tasks?.[0];
+      if (!t) throw new Error("DataForSEO returned no task");
+      if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
+      const r = t.result?.[0];
+      if (!r) throw new Error("DataForSEO returned no result");
+      return a.parse(r, t.cost ?? env.cost ?? null, { task_id: t.id, result: r });
+    },
+    async submit(prompt, opts) {
+      const env = await dfs<unknown>(`${a.path}/task_post`, [{ ...a.task(prompt, opts), priority: opts.urgent ? 2 : 1 }], 30_000);
+      const t = env.tasks?.[0];
+      if (!t || t.status_code >= 40000) throw new Error(`DataForSEO could not queue the task: ${t?.status_code} ${t?.status_message ?? env.status_message}`);
+      return { taskId: t.id, costUsd: t.cost ?? null };
+    },
+    async poll(taskId) {
+      const env = await dfs<R>(`${a.path}/task_get/advanced/${encodeURIComponent(taskId)}`, undefined, 30_000);
+      const t = env.tasks?.[0];
+      if (!t) return null;
+      if (PENDING.has(t.status_code)) return null;
+      if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
+      const r = t.result?.[0];
+      if (!r) return null;
+      return a.parse(r, null, { task_id: t.id, result: r });
+    },
+    pollDelayMs: (opts) => (opts.urgent ? 20_000 : 90_000),
+    maxWaitMs: (opts) => (opts.urgent ? 20 * 60_000 : 90 * 60_000),
+  };
+}
+
 // ---------------------------------------------------------------------------
-// ChatGPT (the consumer app) via the LLM Scraper
+// ChatGPT and Gemini (the consumer apps) via the LLM Scraper
 // ---------------------------------------------------------------------------
-type ChatGptResult = {
+type AppResult = {
   model?: string;
   markdown?: string;
   datetime?: string;
@@ -85,7 +129,7 @@ export function cleanMarkdown(md: string): string {
     .trim();
 }
 
-function toResult(r: ChatGptResult, cost: number | null, raw: unknown): ProviderResult {
+function appResult(app: "chatgpt-app" | "gemini-app", r: AppResult, cost: number | null, raw: unknown): ProviderResult {
   const text = cleanMarkdown(r.markdown ?? "");
   const seen = new Set<string>();
   const sources = (r.sources ?? []).filter((s): s is { url: string; title?: string } => !!s.url && !seen.has(s.url) && !!seen.add(s.url));
@@ -93,7 +137,7 @@ function toResult(r: ChatGptResult, cost: number | null, raw: unknown): Provider
     text,
     citations: placeCitations(text, sources),
     searchPerformed: (r.search_results?.length ?? 0) > 0 || (r.fan_out_queries?.length ?? 0) > 0 || sources.length > 0,
-    model: r.model ? `chatgpt-app:${r.model}` : "chatgpt-app",
+    model: r.model ? `${app}:${r.model}` : app,
     costUsd: cost,
     raw,
   };
@@ -101,52 +145,31 @@ function toResult(r: ChatGptResult, cost: number | null, raw: unknown): Provider
 
 const forceSearch = () => process.env.DATAFORSEO_FORCE_WEB_SEARCH !== "0";
 
-function chatGptTask(prompt: string, opts: CollectOptions) {
-  return {
-    keyword: prompt.slice(0, 2000),
-    location_name: opts.market,
-    language_code: languageOf(opts.locale),
-    force_web_search: forceSearch(),
-  };
-}
+const appTask = (prompt: string, opts: CollectOptions): Task => ({
+  keyword: keywordOf(prompt, 2000),
+  location_name: opts.market,
+  language_code: languageOf(opts.locale),
+});
 
-export const dataForSeoChatGptAdapter: ProviderAdapter = {
+export const dataForSeoChatGptAdapter = dfsAdapter<AppResult>({
   id: "chatgpt",
-  defaultModel: () => "chatgpt-app",
-  // Live method: one call, about two minutes. Used when the queue is off.
-  async collect(prompt, opts) {
-    const env = await dfs<ChatGptResult>("/v3/ai_optimization/chat_gpt/llm_scraper/live/advanced", [chatGptTask(prompt, opts)]);
-    const t = env.tasks?.[0];
-    if (!t) throw new Error("DataForSEO returned no task");
-    if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
-    const r = t.result?.[0];
-    if (!r) throw new Error("DataForSEO returned no result");
-    return toResult(r, t.cost ?? env.cost ?? null, { task_id: t.id, result: r });
-  },
-  // Queue methods: standard (up to 45 min, cheapest) for scheduled scans,
-  // priority (up to 5 min) when someone started the scan by hand.
-  async submit(prompt, opts) {
-    const priority = opts.urgent ? 2 : 1;
-    const env = await dfs<unknown>("/v3/ai_optimization/chat_gpt/llm_scraper/task_post", [{ ...chatGptTask(prompt, opts), priority }], 30_000);
-    const t = env.tasks?.[0];
-    if (!t || t.status_code >= 40000) throw new Error(`DataForSEO could not queue the task: ${t?.status_code} ${t?.status_message ?? env.status_message}`);
-    return { taskId: t.id, costUsd: t.cost ?? null };
-  },
-  async poll(taskId) {
-    const env = await dfs<ChatGptResult>(`/v3/ai_optimization/chat_gpt/llm_scraper/task_get/advanced/${encodeURIComponent(taskId)}`, undefined, 30_000);
-    const t = env.tasks?.[0];
-    if (!t) return null;
-    if (PENDING.has(t.status_code)) return null;
-    if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
-    const r = t.result?.[0];
-    if (!r) return null;
-    return toResult(r, null, { task_id: t.id, result: r });
-  },
-  pollDelayMs: (opts) => (opts.urgent ? 20_000 : 90_000),
-  maxWaitMs: (opts) => (opts.urgent ? 20 * 60_000 : 90 * 60_000),
-};
+  model: "chatgpt-app",
+  path: "/v3/ai_optimization/chat_gpt/llm_scraper",
+  task: (prompt, opts) => ({ ...appTask(prompt, opts), force_web_search: forceSearch() }),
+  parse: (r, cost, raw) => appResult("chatgpt-app", r, cost, raw),
+});
 
-export const chatGptQueueEnabled = () => process.env.DATAFORSEO_CHATGPT_METHOD !== "live";
+// Gemini has no way to force a search, so some answers come without sources.
+export const dataForSeoGeminiAdapter = dfsAdapter<AppResult>({
+  id: "gemini",
+  model: "gemini-app",
+  path: "/v3/ai_optimization/gemini/llm_scraper",
+  task: appTask,
+  parse: (r, cost, raw) => appResult("gemini-app", r, cost, raw),
+});
+
+// Named for ChatGPT, the first engine to use the queue; it covers them all.
+export const dataForSeoQueueEnabled = () => process.env.DATAFORSEO_CHATGPT_METHOD !== "live";
 
 // ---------------------------------------------------------------------------
 // Google AI Overviews and AI Mode via the SERP API
@@ -169,36 +192,41 @@ function textOf(block: DfsItem): string {
 
 const isAnswerBlock = (t?: string) => !!t && /ai_overview/.test(t) && !t.startsWith("ai_overview_");
 
+type SerpResult = { items?: DfsItem[] | null; check_url?: string };
+
 function googleAi(id: "google_ai_overview" | "google_ai_mode"): ProviderAdapter {
-  return {
+  const model = id === "google_ai_mode" ? "google-ai-mode" : "google-ai-overview";
+  return dfsAdapter<SerpResult>({
     id,
-    defaultModel: () => (id === "google_ai_mode" ? "google-ai-mode" : "google-ai-overview"),
-    async collect(prompt, opts) {
-      const path = id === "google_ai_mode" ? "/v3/serp/google/ai_mode/live/advanced" : "/v3/serp/google/organic/live/advanced";
-      const task: Record<string, unknown> = { keyword: prompt.slice(0, 700), location_name: opts.market, language_code: languageOf(opts.locale), device: "desktop" };
-      if (id === "google_ai_overview") task.load_async_ai_overview = true;
-      const env = await dfs<{ items?: DfsItem[]; check_url?: string }>(path, [task]);
-      const t = env.tasks?.[0];
-      if (!t) throw new Error("DataForSEO returned no task");
-      if (t.status_code >= 40000) throw new Error(`DataForSEO task ${t.status_code}: ${t.status_message}`);
-      const items = t.result?.[0]?.items ?? [];
-      const blocks = items.filter((i) => isAnswerBlock(i.type));
+    model,
+    path: id === "google_ai_mode" ? "/v3/serp/google/ai_mode" : "/v3/serp/google/organic",
+    task: (prompt, opts) => ({
+      keyword: keywordOf(prompt, 700),
+      location_name: opts.market,
+      language_code: languageOf(opts.locale),
+      device: "desktop",
+      // Repairing the organic results costs an extra page per call and is on
+      // by default from 21 December 2026; only the AI answer is read here
+      ...(id === "google_ai_overview" ? { load_async_ai_overview: true, resolve_poisoned_results: false } : {}),
+    }),
+    parse: (r, cost) => {
+      const blocks = (r.items ?? []).filter((i) => isAnswerBlock(i.type));
       const refs: { url: string; title?: string }[] = [];
       collectRefs(blocks, refs);
       const seen = new Set<string>();
-      const unique = refs.filter((r) => (seen.has(r.url) ? false : (seen.add(r.url), true)));
+      const unique = refs.filter((x) => (seen.has(x.url) ? false : (seen.add(x.url), true)));
       const text = blocks.map(textOf).filter(Boolean).join("\n\n");
       return {
         text,
         citations: placeCitations(text, unique),
         // An empty result means Google showed no AI answer for this query
         searchPerformed: blocks.length > 0,
-        model: this.defaultModel(),
-        costUsd: t.cost ?? env.cost ?? null,
-        raw: { blocks, check_url: t.result?.[0]?.check_url },
+        model,
+        costUsd: cost,
+        raw: { blocks, check_url: r.check_url },
       };
     },
-  };
+  });
 }
 
 export const aiOverviewAdapter = googleAi("google_ai_overview");

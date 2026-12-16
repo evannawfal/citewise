@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { getDb, schema as s } from "@/db";
 import { id, randomHex, sha256 } from "@/lib/ids";
-import { DEFAULT_PLAN } from "@/lib/plans";
+import { DEFAULT_PLAN, TRIAL_DAYS } from "@/lib/plans";
 import * as credits from "@/lib/credits";
 
 export const SESSION_COOKIE = "vayl_session";
@@ -40,7 +40,7 @@ export async function ensureWorkspace(userId: string, name: string, opts: { team
     }
   }
   const wid = id("ws");
-  await db.insert(s.workspaces).values({ id: wid, name, plan: DEFAULT_PLAN, trialEndsAt: new Date(Date.now() + 14 * 86_400_000), creditsResetAt: nextMonth() });
+  await db.insert(s.workspaces).values({ id: wid, name, plan: DEFAULT_PLAN, trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 86_400_000), creditsResetAt: nextMonth() });
   await db.insert(s.memberships).values({ workspaceId: wid, userId, role: "owner" });
   await credits.grant(wid, DEFAULT_PLAN.monthlyCredits, "Monthly plan credits");
   return wid;

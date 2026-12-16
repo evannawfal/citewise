@@ -65,6 +65,9 @@ export const CADENCE_DAYS: Record<Cadence, number | null> = {
   manual: null,
 };
 
+// Length of the trial a new workspace starts with
+export const TRIAL_DAYS = 14;
+
 export const DEFAULT_PLAN: PlanConfig = {
   promptCap: 50,
   cadence: "weekly",

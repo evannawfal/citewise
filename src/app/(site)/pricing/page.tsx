@@ -52,6 +52,7 @@ export default function Pricing() {
         <Faq
           items={[
             { q: "What counts as an answer?", a: "One question asked on one engine, once. 50 questions on six engines is 300 answers per scan." },
+            { q: "Is the question limit for each project?", a: "No. It is the total for your workspace. 50 questions can cover one project, or be split between several." },
             { q: "What happens when the trial ends?", a: "Your data stays readable. Scans, research and drafts pause until you choose a plan." },
             { q: "Are failed drafts charged?", a: "No. Articles and pull requests are charged only when the draft is saved or the pull request opens." },
             { q: "Can I change the plan later?", a: "Yes, under Billing in the app. The workspace owner handles payment, invoices and the card." },

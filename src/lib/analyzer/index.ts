@@ -67,7 +67,7 @@ function enrichRequest(ctx: ProjectContext, text: string, prompt: string, named:
 }
 
 async function enrich(ctx: ProjectContext, text: string, prompt: string, named: string[], ambiguous: TermMatch[], projectId: string) {
-  return llmJson({ ...enrichRequest(ctx, text, prompt, named, ambiguous), tier: "fast", projectId });
+  return llmJson({ ...enrichRequest(ctx, text, prompt, named, ambiguous), tier: "label", projectId });
 }
 
 // What the model is asked about an answer, and the keys its labels are
@@ -156,6 +156,7 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
   let modelFailed = false;
   // Model labels requested through the batch instead of now
   let deferred = false;
+  let knownOthers: string[] | undefined;
   // Labels from the previous analysis: reviewer corrections always carry
   // over, and model labels survive a failed model call instead of being
   // downgraded to rule labels.
@@ -168,6 +169,7 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
       const factsHash = sha256(JSON.stringify(ctx.brand.facts));
       const [hit] = await db.select().from(s.analysisCache).where(eq(s.analysisCache.answerId, a.id));
       const cached = hit?.result as CachedLabels | undefined;
+      knownOthers = cached?.otherBrands;
       const covers =
         cached &&
         cached.factsHash === factsHash &&
@@ -190,11 +192,13 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
       console.warn(`[analyzer] model enrichment failed for ${answerId}:`, (e as Error).message);
     }
   }
+  // Without new model labels, the previous ones stand until they arrive
+  const keepPrior = modelFailed || deferred;
   // Ambiguous matches count only when the model confirms them (now, or in
-  // the previous analysis if this call failed)
+  // the previous analysis if there are no new labels)
   matches = matches.filter((m) => {
     if (!m.ambiguous) return true;
-    if (!enrichment && modelFailed) return priorFor(m.key)?.method === "model";
+    if (!enrichment && keepPrior) return priorFor(m.key)?.method === "model";
     const i = ambiguous.indexOf(m);
     return enrichment?.ambiguous.find((x) => x.index === i)?.isCompanyReference === true;
   });
@@ -202,7 +206,7 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
   // Untracked companies become suggested competitors (F03), counted on the
   // first analysis only so re-analysis does not inflate counts. They also
   // take list places: a brand second behind an untracked company is second.
-  const others = enrichment?.otherBrands ?? ruleOtherBrands(text, matches);
+  const others = enrichment?.otherBrands ?? knownOthers ?? ruleOtherBrands(text, matches);
   const otherCompanies = await suggestCompetitors(ctx, others, !a.analyzedVersion);
   const otherMatches = matchOthers(text, otherCompanies, matches);
   const ranks = rankCompanies(text, [...matches, ...otherMatches]);
@@ -222,7 +226,7 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
     const rule = ruleStance(text, m, listRank != null);
     const prev = priorFor(key);
     const fresh = enrichment?.companies.find((c) => c.name.toLowerCase() === m.name.toLowerCase());
-    const model = fresh ?? (modelFailed && prev?.method === "model" ? { stance: prev.stance, reason: prev.stanceReason ?? "" } : undefined);
+    const model = fresh ?? (keepPrior && prev?.method === "model" ? { stance: prev.stance, reason: prev.stanceReason ?? "" } : undefined);
     mentionRows.push({
       reviewerStance: prev?.reviewerStance ?? null,
       reviewedAt: prev?.reviewedAt ?? null,
@@ -271,14 +275,13 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
   });
 
   const brandMatches = matches.filter((m) => m.isBrand);
-  // A failed model call leaves the existing flags alone. Claims a reviewer
-  // already confirmed or dismissed are not raised again.
-  const keepFlags = modelFailed || deferred;
-  const reviewed = keepFlags
+  // Without new labels the existing flags stay. Claims a reviewer already
+  // confirmed or dismissed are not raised again.
+  const reviewed = keepPrior
     ? []
     : await db.select({ claim: s.accuracyFlags.claim }).from(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), sql`${s.accuracyFlags.status} <> 'open'`));
   const reviewedSet = new Set(reviewed.map((r) => r.claim.trim().toLowerCase()));
-  const claims = keepFlags
+  const claims = keepPrior
     ? []
     : (enrichment ? enrichment.claims.filter((c) => c.conflictsWithFacts) : brandMatches.length ? heuristicClaims(ctx, text, brandMatches) : []).filter(
         (c) => !reviewedSet.has(c.claim.trim().toLowerCase()),
@@ -289,7 +292,7 @@ export async function analyzeAnswer(answerId: string, ctxIn?: ProjectContext, op
     await tx.delete(s.citations).where(eq(s.citations.answerId, a.id));
     await tx.delete(s.otherMentions).where(eq(s.otherMentions.answerId, a.id));
     if (otherRows.length) await tx.insert(s.otherMentions).values(otherRows);
-    if (!keepFlags) await tx.delete(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), eq(s.accuracyFlags.status, "open")));
+    if (!keepPrior) await tx.delete(s.accuracyFlags).where(and(eq(s.accuracyFlags.answerId, a.id), eq(s.accuracyFlags.status, "open")));
     if (mentionRows.length) await tx.insert(s.mentions).values(mentionRows);
     if (citationRows.length) await tx.insert(s.citations).values(citationRows);
     if (claims.length && brandMatches.length) {
@@ -386,6 +389,8 @@ export function extractStoredCitations(raw: unknown, _platform: string): StoredC
   return r?._citations ?? [];
 }
 
+// After a brand or competitor change. Matching is redone at once; answers that
+// need new model labels wait for the batch and keep their old ones until then.
 export async function reanalyzeProject(projectId: string) {
   const db = await getDb();
   const ctx = await loadProjectContext(projectId);
@@ -393,6 +398,7 @@ export async function reanalyzeProject(projectId: string) {
     .select({ id: s.answers.id })
     .from(s.answers)
     .where(and(eq(s.answers.projectId, projectId), inArray(s.answers.status, ["succeeded", "succeeded_no_citations"])));
-  for (const r of rows) await analyzeAnswer(r.id, ctx);
+  const defer = (await import("@/lib/batch")).batchEnabled();
+  for (const r of rows) await analyzeAnswer(r.id, ctx, { defer });
   return rows.length;
 }

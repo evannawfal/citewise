@@ -135,7 +135,7 @@ async function classifyRows(ctx: Ctx, rows: Post[]) {
   let labels: z.infer<typeof Classified>["posts"] = [];
   if (llmAvailable() && !ctx.project.isDemo) {
     try {
-      labels = (await llmJson({ ...labelRequest(ctx, rows), tier: "fast", projectId: ctx.project.id })).posts;
+      labels = (await llmJson({ ...labelRequest(ctx, rows), tier: "label", projectId: ctx.project.id })).posts;
     } catch (e) {
       console.warn("[social] labels fell back to rules:", (e as Error).message);
     }

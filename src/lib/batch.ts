@@ -7,8 +7,8 @@ import { getDb, schema as s } from "@/db";
 import { id } from "@/lib/ids";
 import { anthropicClient, llmAvailable, llmModelName, llmProvider, openaiClient, recordUsage } from "@/lib/llm";
 
-// Labelling that nobody is waiting for (answers from scheduled scans, social
-// posts) goes through the OpenAI Batch API or Anthropic Message Batches,
+// Labelling that nobody is waiting for (answers from scheduled scans, stored
+// answers after a brand or competitor change, social posts) goes through the OpenAI Batch API or Anthropic Message Batches,
 // which cost half and finish within 24 hours. Items are queued as they come
 // in, submitted together on the next tick, and polled on later ticks. Any
 // item that fails or expires falls back to a direct call, so labels always
@@ -35,6 +35,14 @@ export const batchEnabled = () => process.env.LLM_BATCH !== "0" && llmAvailable(
 
 export async function queueBatchItem(purpose: Purpose, projectId: string, refId: string, payload: Record<string, unknown> = {}) {
   const db = await getDb();
+  // One waiting request is enough: it is built when the batch is submitted,
+  // so it covers every change made until then
+  const [waiting] = await db
+    .select({ id: s.llmBatchItems.id })
+    .from(s.llmBatchItems)
+    .where(and(eq(s.llmBatchItems.purpose, purpose), eq(s.llmBatchItems.refId, refId), isNull(s.llmBatchItems.batchId)))
+    .limit(1);
+  if (waiting) return;
   await db.insert(s.llmBatchItems).values({ id: id("lbi"), purpose, projectId, refId, payload });
 }
 
@@ -70,7 +78,7 @@ export async function submitPending() {
       } else await db.delete(s.llmBatchItems).where(eq(s.llmBatchItems.id, it.id));
     }
     if (!reqs.length) continue;
-    const model = llmModelName("fast");
+    const model = llmModelName("label");
     const bid = id("lbt");
     try {
       const providerBatchId = provider === "openai" ? await submitOpenAI(model, reqs) : await submitAnthropic(model, reqs);

@@ -22,8 +22,14 @@ export function llmProvider(): LlmProvider {
 
 export const llmAvailable = () => llmProvider() !== null;
 
-export function llmModelName(tier: "fast" | "smart" = "smart") {
+// label: sorting answers and posts, one call for each answer, so it runs on
+// the cheapest model. fast: short text people read. smart: research and drafts.
+export type Tier = "label" | "fast" | "smart";
+
+export function llmModelName(tier: Tier = "smart") {
   const p = llmProvider();
+  if (tier === "label" && p === "openai") return process.env.OPENAI_LABEL_MODEL ?? "gpt-6-luna";
+  if (tier === "label" && p === "anthropic") return process.env.ANTHROPIC_LABEL_MODEL ?? "claude-haiku-5-5";
   if (p === "openai") return tier === "fast" ? (process.env.OPENAI_FAST_MODEL ?? "gpt-5.4-mini") : (process.env.OPENAI_SMART_MODEL ?? "gpt-5.5");
   if (p === "anthropic") return (tier === "fast" && process.env.ANTHROPIC_FAST_MODEL) || (process.env.ANTHROPIC_ANALYSIS_MODEL ?? "claude-opus-5-5");
   return "none";
@@ -72,7 +78,7 @@ type JsonOpts<S extends z.ZodType> = Meter & {
   system: string;
   user: string;
   schema: S;
-  tier?: "fast" | "smart";
+  tier?: Tier;
   effort?: "low" | "medium" | "high";
   maxOutputTokens?: number;
   // Lets the usage log tell outcomes apart (for example a fast answer
@@ -91,7 +97,7 @@ export async function llmJson<S extends z.ZodType>(opts: JsonOpts<S>): Promise<z
       model: llmModelName(tier),
       instructions: opts.system,
       input: opts.user,
-      reasoning: { effort: opts.effort ?? (tier === "fast" ? "low" : "medium") },
+      reasoning: { effort: opts.effort ?? (tier === "smart" ? "medium" : "low") },
       max_output_tokens: opts.maxOutputTokens ?? 16000,
       text: { format: zodTextFormat(opts.schema, opts.name) },
     });
@@ -102,10 +108,10 @@ export async function llmJson<S extends z.ZodType>(opts: JsonOpts<S>): Promise<z
   const msg = await an().beta.messages.parse({
     model: llmModelName(tier),
     max_tokens: opts.maxOutputTokens ?? 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
+    // Haiku, which labels, has no fallback model
+    ...(tier === "label" ? {} : { betas: ["server-side-fallback-2026-07-01" as const], fallbacks: "default" as const }),
     system: opts.system,
-    output_config: { effort: opts.effort ?? (tier === "fast" ? "low" : "medium"), format: betaZodOutputFormat(opts.schema) },
+    output_config: { effort: opts.effort ?? (tier === "smart" ? "medium" : "low"), format: betaZodOutputFormat(opts.schema) },
     messages: [{ role: "user", content: opts.user }],
   });
   await meter(msg.parsed_output != null && opts.purposeOf ? opts.purposeOf(msg.parsed_output as z.infer<S>) : opts.name, opts.projectId, msg.model, { input: msg.usage.input_tokens + (msg.usage.cache_read_input_tokens ?? 0), cachedInput: msg.usage.cache_read_input_tokens ?? 0, output: msg.usage.output_tokens });
@@ -114,7 +120,7 @@ export async function llmJson<S extends z.ZodType>(opts: JsonOpts<S>): Promise<z
   return msg.parsed_output as z.infer<S>;
 }
 
-export async function llmText(opts: Meter & { purpose: string; system: string; user: string; tier?: "fast" | "smart"; effort?: "low" | "medium" | "high"; maxOutputTokens?: number }): Promise<string> {
+export async function llmText(opts: Meter & { purpose: string; system: string; user: string; tier?: Tier; effort?: "low" | "medium" | "high"; maxOutputTokens?: number }): Promise<string> {
   const p = llmProvider();
   if (!p) throw new LlmUnavailableError();
   const tier = opts.tier ?? "smart";

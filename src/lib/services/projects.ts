@@ -192,7 +192,7 @@ export async function setCompetitor(projectId: string, input: { name: string; do
     await db.insert(s.competitors).values({ id: id("cmp"), projectId, name, domain: input.domain ? cleanDomain(input.domain) : null, aliases: input.aliases ?? [], status: input.status, source: "user" });
   }
   await db.update(s.brands).set({ competitorsPinnedAt: new Date() }).where(eq(s.brands.projectId, projectId));
-  // Matching changes from the next scan; re-run the analyzer on stored answers now (no API cost)
+  // Matching changes from the next scan; re-run the analyzer on stored answers now
   await rescorePrompts(projectId);
   await reanalyzeProject(projectId);
 }

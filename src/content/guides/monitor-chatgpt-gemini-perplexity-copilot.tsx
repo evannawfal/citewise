@@ -12,7 +12,7 @@ const NOTES: Partial<Record<PlatformId, string>> = {
   google_ai_mode: "Asked in your project's country and language.",
   perplexity: "Searches the web from your project's country. The answer can differ from the one in the app.",
   copilot: "Read from AI Mode in Bing, the page that used to be called Copilot Search. It has no country setting, so it does not follow your market.",
-  claude: `Optional on any plan. It takes the smallest one from US$${VAYL.weekly.monthly} to US$${VAYL.weeklyClaude.monthly} a month. The answer can differ from the one in the app.`,
+  claude: "An optional extra. The answer can differ from the one in the app.",
 };
 
 // One scan of this page's own question in Vayl's workspace. "First" is the
@@ -134,7 +134,7 @@ export const monitorEngines: Guide = {
       body: (
         <>
           <p>
-            Vayl asks weekly, every other day or daily. {VAYL.questions} questions asked weekly on {VAYL.engines} engines is about {num(VAYL.weekly.answers)} answers a month, for US${VAYL.weekly.monthly} before tax. Asking daily collects about {num(VAYL.daily.answers)} answers for US${VAYL.daily.monthly}. The {VAYL.questions} questions are a total, so two projects would share them.
+            Vayl asks weekly, every other day or daily. {VAYL.questions} questions asked weekly on {VAYL.engines} engines is about {num(VAYL.weeklyAnswers)} answers a month. Asking daily collects about {num(VAYL.dailyAnswers)}. The {VAYL.questions} questions are a total, so two projects would share them. Plans start at {VAYL.price} a month before tax.
           </p>
           <p>
             Weekly is enough to see a trend over a quarter. Daily helps while you are changing pages. The <Link href="/guides/ai-visibility-pricing">price guide</Link> compares entry plans from six tools.
@@ -144,7 +144,7 @@ export const monitorEngines: Guide = {
     },
   ],
   faq: [
-    { q: "Does Vayl track Claude?", a: `Yes, as an optional extra. It is not one of the ${VAYL.engines} engines in the standard price. Adding it takes the smallest plan from US$${VAYL.weekly.monthly} to US$${VAYL.weeklyClaude.monthly} a month before tax.` },
+    { q: "Does Vayl track Claude?", a: `Yes, as an optional extra. It is not one of the ${VAYL.engines} engines in the standard price.` },
     { q: "Can each client or product have its own market?", a: "Yes. Market and language are set for each project. Every engine except Copilot uses the country you choose, and Gemini is not available for European markets." },
     { q: "Can I try it first?", a: `Yes. New workspaces start with a ${VAYL.trialDays}-day trial. Accounts open by request, and approved users sign in with Google.` },
     { q: "Will tracking make AI assistants mention us?", a: "No. Tracking shows what they say and which pages they cite. Nobody outside the engines controls the answers." },

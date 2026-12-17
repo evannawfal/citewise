@@ -1,13 +1,11 @@
 import { BRAND, SITE_URL } from "@/lib/brand";
-import { DEFAULT_PLAN, quote } from "@/lib/plans";
+import { SERVICE_PLANS } from "@/lib/plans";
 import { JsonLd } from "./json-ld";
 
 // Describes the company, site and product to search engines and assistants.
-// Only facts the homepage shows: the price is the one its calculator opens on.
+// Only facts the homepage shows: the offers are the plans it lists.
 export function homeStructuredData() {
   const org = { "@id": `${SITE_URL}/#organization` };
-  const { monthly } = quote({ promptCap: DEFAULT_PLAN.promptCap, cadence: DEFAULT_PLAN.cadence, platformCount: DEFAULT_PLAN.platforms.length, credits: DEFAULT_PLAN.monthlyCredits, claude: DEFAULT_PLAN.claudeAddon });
-  const price = { price: String(monthly), priceCurrency: "USD" };
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -22,13 +20,17 @@ export function homeStructuredData() {
         applicationCategory: "BusinessApplication",
         operatingSystem: "Web",
         publisher: org,
-        offers: {
-          "@type": "Offer",
-          url: `${SITE_URL}/pricing`,
-          ...price,
-          description: `${DEFAULT_PLAN.promptCap} tracked questions asked weekly, with ${DEFAULT_PLAN.monthlyCredits.toLocaleString("en-US")} monthly credits. The price changes with questions, frequency and credits.`,
-          priceSpecification: { "@type": "UnitPriceSpecification", ...price, unitCode: "MON", valueAddedTaxIncluded: false },
-        },
+        offers: SERVICE_PLANS.map((p) => {
+          const price = { price: String(p.monthly), priceCurrency: "CAD" };
+          return {
+            "@type": "Offer",
+            name: p.name,
+            url: `${SITE_URL}/pricing`,
+            ...price,
+            description: p.summary,
+            priceSpecification: { "@type": "UnitPriceSpecification", ...price, unitCode: "MON", valueAddedTaxIncluded: false },
+          };
+        }),
       },
     ],
   };

@@ -17,15 +17,16 @@ describe("the public site for crawlers", () => {
     const { offers } = data["@graph"][2];
     $("script").remove();
     const text = $.text();
-    expect(text).toContain(`US$${offers.price}a month`);
+    expect(offers.map((o: { price: string; priceCurrency: string }) => `${o.price} ${o.priceCurrency}`)).toEqual(["900 CAD", "2500 CAD"]);
+    for (const o of offers) expect(text).toContain(`CA$${Number(o.price).toLocaleString("en-US")}a month`);
     expect(text).toContain("See what AI says about you");
     expect(JSON.stringify(data)).not.toMatch(/aggregateRating|review/i);
   });
 
-  it("quotes the price without Claude as the entry price in the pricing guide", () => {
+  it("quotes the same plans in the pricing guide", () => {
     const $ = cheerio.load(renderToStaticMarkup(createElement(AiVisibilityPricing)));
-    const row = $("table").eq(1).find("tbody tr").first().children().map((_, c) => $(c).text()).get();
-    expect(row).toEqual(["Weekly", "about 1,286", "US$131", "US$136"]);
+    expect($("table").first().find("tbody tr").last().text()).toContain("VaylCA$900");
+    expect($.text()).toContain("CA$2,500a month");
     expect($("h1")).toHaveLength(1);
   });
 

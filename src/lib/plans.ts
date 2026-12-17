@@ -76,6 +76,27 @@ export const DEFAULT_PLAN: PlanConfig = {
   claudeAddon: false,
 };
 
+// What the public site sells, in Canadian dollars a month. The app's own
+// checkout still charges quote() below, in US dollars.
+export const SERVICE_PLANS = [
+  {
+    id: "tracking",
+    name: "Tracking and analysis",
+    monthly: 900,
+    summary: "We show you where you stand and what to change. Your team makes the changes.",
+    includes: ["Tracking of your questions on six AI engines", "Your visibility next to your competitors", "An in-depth analytics report", "Suggested changes for your team to make"],
+  },
+  {
+    id: "managed",
+    name: "Done for you",
+    monthly: 2500,
+    summary: "We run all of it for you, personally, from tracking to changes on your site.",
+    includes: ["Everything in Tracking and analysis", "Tracking and analysis handled by us", "Sitemapping for your website", "Changes made by us"],
+  },
+] as const;
+
+export const cad = (n: number) => `CA$${n.toLocaleString("en-US")}`;
+
 // Answers collected in 30 days for a plan: prompts x platforms x scans.
 export function answersPerMonth(p: { promptCap: number; cadence: Cadence; platformCount: number }) {
   const days = CADENCE_DAYS[p.cadence];

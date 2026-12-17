@@ -1,6 +1,6 @@
 import { ApiFigure, CoveredAnswer, DiffFigure, PlanTable, ProductView, QuestionList, Sample, SourceShare, TrendFigure } from "./figures";
 import { Band, Cell, Cells, Closing, Faq, Opener, Say, SiteLink, TextLink } from "./frame";
-import { PriceCalculator } from "./price-calculator";
+import { PricePlans } from "./price-plans";
 import { BRAND, SITE_URL } from "@/lib/brand";
 
 const ENGINES = ["ChatGPT", "Gemini", "AI Overviews", "AI Mode", "Perplexity", "Copilot"];
@@ -114,8 +114,8 @@ export function HomePage() {
       </Band>
 
       <Band id="pricing">
-        <Opener label="Pricing" title="Pay for the answers you track" lead="Choose how many questions, how often, and how much drafting you want done." link={{ href: "/pricing", text: "What credits buy" }} />
-        <PriceCalculator />
+        <Opener label="Pricing" title="Do it yourself, or have us do it" lead="Both plans track what AI engines say about you. The difference is who makes the changes." link={{ href: "/pricing", text: "Pricing questions" }} />
+        <PricePlans />
       </Band>
 
       <Band>

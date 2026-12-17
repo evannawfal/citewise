@@ -41,7 +41,7 @@ export const vaylVsSemrush: Comparison = {
           note={`Semrush's facts come from its own pages, read on ${CHECKED}. Prices are before tax.`}
           rows={[
             ["Built for", "Marketing teams that want to track and change AI answers", "SEO and marketing teams that want search and AI in one suite"],
-            ["Entry price", `US$${VAYL.weekly.monthly} a month`, <>{src(SRC.semrushAi, "US$99 a month per domain")}, billed yearly, for the AI toolkit alone</>],
+            ["Entry price", `${VAYL.price} a month, with an in-depth report and suggested changes`, <>{src(SRC.semrushAi, "US$99 a month per domain")}, billed yearly, for the AI toolkit alone</>],
             ["Your own questions at that price", `${VAYL.questions}, asked weekly`, "25, asked daily"],
             ["Engines for your own questions", "ChatGPT, Gemini, AI Overviews, AI Mode, Perplexity and Copilot, with Claude as an extra", <>{src(SRC.semrushData, "ChatGPT Search, Gemini, AI Overviews and AI Mode")}</>],
             ["Research beyond your own questions", "Suggested questions, with Google search volume for each", <>{src(SRC.semrushData, "Over 317 million prompts")} you can search by topic or brand</>],
@@ -112,19 +112,18 @@ export const vaylVsSemrush: Comparison = {
             youRow={0}
             min={440}
             rows={[
-              ["Vayl", `${VAYL.questions}`, "Weekly", `US$${VAYL.weekly.monthly}`],
-              ["Vayl, asked daily", `${VAYL.questions}`, "Daily", `US$${VAYL.daily.monthly}`],
+              ["Vayl", `${VAYL.questions}`, "Weekly", VAYL.price],
               ["Semrush AI toolkit plus 50 prompts", "75", "Daily", "US$159 (US$99 + US$60)"],
               ["Semrush Starter, with SEO tools", "50", "Daily", "US$199, or US$165.17 billed yearly"],
             ]}
             note={
               <>
-                From Semrush&apos;s {src(SRC.semrushPricing, "pricing page")} and {src(SRC.semrushToolkit, "toolkit limits")}. Vayl&apos;s price covers {VAYL.engines} engines.
+                From Semrush&apos;s {src(SRC.semrushPricing, "pricing page")} and {src(SRC.semrushToolkit, "toolkit limits")}. Vayl&apos;s price is in Canadian dollars and covers {VAYL.engines} engines, a report and suggested changes.
               </>
             }
           />
           <p>Ask Semrush whether one prompt on three engines uses one prompt or three. It decides how far 50 goes. In Vayl, a question counts once however many engines it runs on, and the limit is shared by all your projects.</p>
-          <p>A second person adds US$99 a month to the Semrush AI toolkit and nothing to Vayl. Starter costs more than Vayl, but it includes an SEO suite that Vayl doesn&apos;t replace.</p>
+          <p>A second person adds US$99 a month to the Semrush AI toolkit and nothing to Vayl. Semrush costs much less if you only want the software, and Starter includes an SEO suite that Vayl doesn&apos;t replace.</p>
         </>
       ),
     },
@@ -139,7 +138,7 @@ export const vaylVsSemrush: Comparison = {
             <li>Ask each tool for the report you would send your manager. Note what you had to rebuild by hand.</li>
           </ol>
           <p>
-            Vayl shows about {num(VAYL.weekly.answers)} answers a month on its smallest plan and prints the count beside every percentage. Semrush is the better fit if the report itself is the product, because it can schedule and brand one.
+            Vayl shows about {num(VAYL.weeklyAnswers)} answers a month for {VAYL.questions} questions asked weekly and prints the count beside every percentage. Semrush is the better fit if the report itself is the product, because it can schedule and brand one.
           </p>
         </>
       ),
